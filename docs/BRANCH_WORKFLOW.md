@@ -56,13 +56,11 @@ git commit -m "feat: implement assigned cart endpoint"
 git push -u origin amr
 ```
 
-Create a GitHub **Pull Request**:
-- **Base:** `test`
-- **Compare:** your personal branch (for example `amr`)
+**Integrating into `test`:** The shared `test` branch is open to developers with Write access. Members may push/merge directly to `test` without mandatory approval, but must coordinate with the team to avoid conflicts. A **Pull Request** targeting `test` is recommended for significant changes or when review is useful (base `test`, compare your personal branch).
 
-Include the corresponding Issue number, what changed and how it was tested. Run `npm run check` and `npm test` locally. Ask for a quick review. Do not push directly to `test` or `main`.
+For either method: link the Issue, explain the changes, run `npm run check` and `npm test` locally, and tell the team what was integrated. Do not push directly to `main` under our team policy.
 
-Once a PR is merged into `test`, pull the latest `test` into your own personal branch before the next task. **Keep the personal branch after merge**, since it is reused across the training. Use normal merge commits or appropriate GitHub PR settings that retain a coherent history.
+After integrating, sync the latest `test` into your personal branch before starting the next task. **Keep the personal branch**; it is reused throughout the training. Avoid force pushes to shared branches.
 
 ## Promoting stable work
 

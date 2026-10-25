@@ -1,0 +1,32 @@
+{
+  "name": "koda-store-backend-group-2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SEF Academy Group 2 E-commerce Backend Training API",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "test": "node --test",
+    "check": "node --check app.js && node --check index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "mongoose": "^8.11.0",
+    "dotenv": "^16.4.7",
+    "cors": "^2.8.5",
+    "cookie-parser": "^1.4.7",
+    "joi": "^17.13.3",
+    "morgan": "^1.10.0",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "cloudinary": "^2.5.1",
+    "multer": "^2.0.0",
+    "nodemailer": "^6.10.0",
+    "stripe": "^17.7.0"
+  }
+}

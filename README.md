@@ -51,11 +51,12 @@ All Issues remain **unassigned** until the kickoff meeting; the distribution may
 - [Test plan](docs/TEST_PLAN.md)
 - [Kickoff meeting brief and member selection](docs/MEETING_BRIEF.md)
 - [Kickoff meeting agenda](docs/MEETING_AGENDA.md)
+- [Branch workflow — all members](docs/BRANCH_WORKFLOW.md)
 - [Contributing guidelines](CONTRIBUTING.md)
 - [Koda Store analysis references](docs/reference/)
 
 ## Collaboration
 
-Choose an approved Issue → branch from `main` → implement and test → open a Pull Request → review → merge. Never commit `.env` or real credentials.
+After the kickoff, each developer uses their existing personal branch (see [branch map](docs/BRANCH_WORKFLOW.md)). Sync from `test` before work, push changes to the personal branch, open a Pull Request into `test`, then merge after review and CI. The team leader promotes approved `test` changes to `main`. Never commit `.env` or real credentials.
 
 **Important:** The training guide and observed application differ in cart/inventory behavior. Resolve stock handling, pricing and API paths in `docs/DECISIONS.md` before implementing dependent features.

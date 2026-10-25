@@ -2,7 +2,7 @@
 
 > **Proposed planning schedule, NOT confirmed instructor deadlines.** Four relative weeks (W1–W4), with five work blocks each (D1–D5). D1 is the first work block after assigning responsibilities, not a calendar date. If training has already started, prioritize the instructor's current deadline rather than waiting for a nominal week. Members may work in parallel where dependencies allow.
 
-**Immediate instructor priority:** Login is expected soon. Start [#9 User model](../issues/9) and [#10 JWT Login](../issues/10) immediately; agree on endpoint/response conventions [#7](../issues/7) on the same day. Verify with the instructor whether the deliverable is the *frontend login page* or the *backend Login API*: this repository owns the backend. A working login needs an account/test user, password verification, JWT, correct errors and basic tests; registration and OTP can follow unless explicitly requested sooner.
+**Immediate instructor priority:** Login is expected soon. Start [#9 User model](https://github.com/anasjaidi2/koda-store-backend-group-2/issues/9) and [#10 JWT Login](https://github.com/anasjaidi2/koda-store-backend-group-2/issues/10) immediately; agree on endpoint/response conventions [#7](https://github.com/anasjaidi2/koda-store-backend-group-2/issues/7) on the same day. Verify with the instructor whether the deliverable is the *frontend login page* or the *backend Login API*: this repository owns the backend. A working login needs an account/test user, password verification, JWT, correct errors and basic tests; registration and OTP can follow unless explicitly requested sooner.
 
 ## Weekly delivery gates
 

@@ -73,9 +73,9 @@ The team leader verifies merged features, cross-module behavior and passing CI o
 1. Each member works only on their personal branch and should not rewrite another person's branch.
 2. Different developers avoid editing the same model/controller simultaneously without coordination.
 3. No credentials, `.env`, API keys or customer data in commits.
-4. No direct pushes to `test` or `main`; use Pull Requests and a review before merging.
+4. `test` permits direct pushes/merges for team integration, with coordination and passing local tests. `main` is Team Leader-only by team policy. Branch protection is currently not technically enforced.
 5. CI runs for Pull Requests and pushes to `test`/`main`.
 6. The GitHub Issue is the task source of truth, regardless of which personal branch implements it.
 7. When a branch has commits merged into `test`, sync from `test` before doing another task. Never force-push the team's shared `test` or `main`.
 
-Repository settings such as required PR reviews and branch protection are **not enforced by this document** until enabled in GitHub Settings.
+Rules documented here are **team conventions**: they do not configure repository permissions. On this private repository the intended `main` branch protection is currently not technically enforced. Do not assume direct pushes to `main` are blocked by GitHub.

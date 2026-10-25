@@ -1,17 +1,27 @@
 # Contributing guide
 
-1. Select an agreed GitHub Issue after team assignment.
-2. Branch from up-to-date `main`: `feature/<issue-number>-short-topic` or `fix/<issue-number>-short-topic`.
-3. Keep changes small and focused; use the MVC layout and shared API conventions.
-4. Never commit `.env`, passwords, API keys, personal customer information or payment credentials.
-5. Validate inputs with Joi; verify identity/role/ownership server-side and return structured errors.
-6. Add relevant tests for successful, invalid, unauthenticated and unauthorized requests.
-7. Run `npm test` and `npm run check`; update documentation for API changes.
-8. Open a PR referencing the Issue (`Closes #number`), describing what changed and how to test it.
-9. Request review, resolve comments and merge only after checks pass and a teammate/leader approves.
+## Branch ownership
+
+The repository has `main` (stable), `test` (shared integration), and nine permanent personal branches: `anas`, `youssef`, `amr`, `shorouk`, `hanady`, `anmar`, `aya`, `habiba`, `mai`.
+
+**Members:** Work on your personal branch only. Before editing, merge the latest `origin/test` into it. Commit and push to your branch, then open a **PR targeting `test`**. Do not push straight to `test` or `main`. Keep personal branches after PR merge; sync again from `test` for the next task. The team leader promotes tested `test` code to `main` via PR.
+
+See [the step-by-step workflow](docs/BRANCH_WORKFLOW.md).
+
+## Development rules
+
+1. Select assigned GitHub Issues after the kickoff. Reference the Issue in PRs.
+2. Keep code focused and follow the MVC layout and shared API conventions.
+3. Never commit `.env`, passwords, API keys, personal customer information or payment credentials.
+4. Validate requests with Joi; check identity/role/ownership server-side and return structured errors.
+5. Test success, invalid, unauthenticated and unauthorized cases.
+6. Run `npm test` and `npm run check`; document changed API routes.
+7. Describe what changed and how it was tested in the PR; request review and resolve comments.
+8. Only merge PRs after passing CI and a teammate/team leader approving.
 
 ## Coordination
-- The owning work package maintains each model and its write operations; other work packages reuse shared interfaces.
-- Share schema/API changes before implementing features that depend on them.
-- No independent stock deduction inside both cart and order operations.
-- Work packages and roles are provisional until kickoff.
+
+- A work package maintains the models and write operations it owns; dependent teams reuse its interfaces.
+- Agree on schema and API changes before implementing cross-package dependencies.
+- Resolve the cart/order inventory double-deduction conflict before implementing stock changes.
+- Work packages, issue owners and module assignments remain provisional until kickoff.

@@ -49,6 +49,7 @@ All Issues remain **unassigned** until the kickoff meeting; the distribution may
 - [Open technical decisions](docs/DECISIONS.md)
 - [Four-week training roadmap](docs/ROADMAP.md)
 - [Test plan](docs/TEST_PLAN.md)
+- [Kickoff meeting brief and member selection](docs/MEETING_BRIEF.md)
 - [Kickoff meeting agenda](docs/MEETING_AGENDA.md)
 - [Contributing guidelines](CONTRIBUTING.md)
 - [Koda Store analysis references](docs/reference/)

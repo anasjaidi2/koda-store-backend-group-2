@@ -48,6 +48,7 @@ All Issues remain **unassigned** until the kickoff meeting; the distribution may
 - [Issue catalog](docs/ISSUE_CATALOG.md)
 - [Open technical decisions](docs/DECISIONS.md)
 - [Four-week training roadmap](docs/ROADMAP.md)
+- [Detailed execution timeline — all 34 Issues, urgent Login first](docs/EXECUTION_TIMELINE.md)
 - [Test plan](docs/TEST_PLAN.md)
 - [Kickoff meeting brief and member selection](docs/MEETING_BRIEF.md)
 - [Kickoff meeting agenda](docs/MEETING_AGENDA.md)
@@ -57,6 +58,6 @@ All Issues remain **unassigned** until the kickoff meeting; the distribution may
 
 ## Collaboration
 
-After the kickoff, each developer uses their existing personal branch (see [branch map](docs/BRANCH_WORKFLOW.md)). Sync from `test` before work, push changes to the personal branch, open a Pull Request into `test`, then merge after review and CI. The team leader promotes approved `test` changes to `main`. Never commit `.env` or real credentials.
+After the kickoff, each developer uses their existing personal branch (see [branch map](docs/BRANCH_WORKFLOW.md)). Sync from `test` before work and push changes to the personal branch. The shared `test` branch is open for team integration without mandatory approval; use a Pull Request for larger changes or when review is needed, and coordinate direct pushes to avoid conflicts. Run tests before integrating. The team leader promotes verified `test` changes to `main`. Never commit `.env` or real credentials.
 
 **Important:** The training guide and observed application differ in cart/inventory behavior. Resolve stock handling, pricing and API paths in `docs/DECISIONS.md` before implementing dependent features.

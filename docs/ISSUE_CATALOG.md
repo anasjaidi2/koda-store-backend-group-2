@@ -2,9 +2,9 @@
 
 The repository currently tracks **34 open planning Issues**: five parent work packages and 29 actionable/administrative tasks. All remain **unassigned until the kickoff meeting**.
 
-## Timeline and prioritization
+## Work Package task order
 
-**[View the issue-by-issue four-week execution timeline](EXECUTION_TIMELINE.md).** Every Issue now has a proposed relative window, dependencies and priority recorded in its body; title prefixes like `[W1]` or `[W2-W3]` make the time window visible on the Project Board. These are not calendar due dates. The instructor's immediate Login milestone (#9 and #10) takes precedence.
+Each Work Package parent Issue (#2–#6) is a Project Board item containing the package's role and recommended execution order. The Project Board is the task distribution reference. Details remain in each implementation Issue.
 
 ## Main work packages
 

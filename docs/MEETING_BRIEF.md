@@ -28,10 +28,11 @@ Show only sample navigation; do not modify shared or production-like records dur
 Repository: https://github.com/anasjaidi2/koda-store-backend-group-2
 
 - One shared Express/Mongoose MVC backend, not multiple microservices.
-- `main` is the stable integration branch.
+- `main` is the stable, release-ready branch; `test` is the shared integration branch. All nine personal branches have been created.
 - Each assigned work item has a GitHub Issue with acceptance criteria and dependencies.
-- Workflow: issue → feature branch → implementation and tests → Pull Request → review → merge.
+- Workflow: issue → personal branch (e.g., `amr`) → sync from `test` → code and tests → Pull Request targeting `test` → review/merge. The Team Leader merges tested `test` into `main` via PR.
 - Never commit passwords, .env files, tokens or personal data.
+- Follow [the branch workflow](BRANCH_WORKFLOW.md). GitHub usernames and Issue owners will be confirmed during the meeting.
 - The API contract and database model must be coordinated across packages.
 
 ## 4. Five work packages / eight seats (10 minutes)
@@ -98,7 +99,7 @@ See [docs/DECISIONS.md](DECISIONS.md) for details. Agree who will ask the traine
 
 ## Immediate follow-up after meeting
 
-1. Invite confirmed developer GitHub usernames to the private repository.
+1. Invite confirmed developer GitHub usernames to the private repository and tell each member their pre-created personal branch.
 2. Assign specific GitHub Issues according to the agreement.
 3. Move selected Issues to Ready / In Progress in the GitHub Project board when created.
 4. Keep stock/checkout write operations blocked until policy is agreed.

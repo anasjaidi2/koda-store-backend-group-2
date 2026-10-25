@@ -47,8 +47,6 @@ All Issues remain **unassigned** until the kickoff meeting; the distribution may
 - [Work-package breakdown](docs/TASK_BREAKDOWN.md)
 - [Issue catalog](docs/ISSUE_CATALOG.md)
 - [Open technical decisions](docs/DECISIONS.md)
-- [Four-week training roadmap](docs/ROADMAP.md)
-- [Detailed execution timeline — all 34 Issues, urgent Login first](docs/EXECUTION_TIMELINE.md)
 - [Test plan](docs/TEST_PLAN.md)
 - [Kickoff meeting brief and member selection](docs/MEETING_BRIEF.md)
 - [Kickoff meeting agenda](docs/MEETING_AGENDA.md)

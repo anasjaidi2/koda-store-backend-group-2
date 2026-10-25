@@ -1,19 +1,25 @@
-# Issue catalog
+# GitHub Issues — Group 2
 
-The repository's GitHub Issues are the authoritative live task list.
+The repository currently tracks **34 open planning Issues**: five parent work packages and 29 actionable/administrative tasks. All remain **unassigned until the kickoff meeting**.
 
-Expected initial plan: **29 issues** across categories:
-- 3 setup/decision items (LEAD)
-- 5 authentication and profile tasks (WP1)
-- 6 product/catalog/media tasks (WP2)
-- 5 cart/inventory/wishlist tasks (WP3)
-- 5 order/payment/email tasks (WP4)
-- 5 admin/analytics tasks (WP5)
+## Main work packages
 
-Each issue states responsibilities, acceptance criteria, deliverables, and dependencies. Keep Issues unassigned until members pick work in the kickoff meeting.
+| Package | Parent issue | Task issues | Proposed seats |
+| --- | --- | --- | ---: |
+| WP1 — Authentication & profiles | #2 | #9–#13 | 1 |
+| WP2 — Products & Cloudinary | #3 | #14–#19 | 2 |
+| WP3 — Cart, wishlist & stock | #4 | #20–#24 | 2 |
+| WP4 — Checkout, orders & Stripe | #5 | #25–#29 | 2 |
+| WP5 — Admin & analytics | #6 | #30–#34 | 1 |
 
-## Labels
-Use title prefixes `[WP1]` through `[WP5]`, `[SETUP]` and `[DECISION]` for clear browsing. Dedicated label creation and Projects board setup can be configured after the first task review.
+Shared preparation and architecture tasks: **#1, #7, #8**.
+
+## Blocking technical decision
+
+**[#1 — Resolve cart reservation and order stock mutation](../issues/1)** must be settled before WP3/WP4 implement stock changes. The trainer's cart stock logic and order transaction instructions must not both deduct stock.
 
 ## Recommended workflow
-Backlog → Ready → In Progress → Review → Done. Blocked tasks remain visible and cannot be marked Done without clearing their dependency.
+
+Backlog → Ready → In Progress → Review → Done. A task is complete when its documented acceptance criteria pass, associated tests pass, and its PR is reviewed and merged. Do not measure performance by commit count alone.
+
+Each Issue has objective, acceptance criteria, dependencies and assignment status. Developers can choose top-three preferences at kickoff; the team leader resolves conflicts and balances workload.

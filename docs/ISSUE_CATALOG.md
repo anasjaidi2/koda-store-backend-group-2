@@ -16,7 +16,7 @@ Shared preparation and architecture tasks: **#1, #7, #8**.
 
 ## Blocking technical decision
 
-**[#1 — Resolve cart reservation and order stock mutation](../issues/1)** must be settled before WP3/WP4 implement stock changes. The trainer's cart stock logic and order transaction instructions must not both deduct stock.
+**[#1 — Resolve cart reservation and order stock mutation](https://github.com/anasjaidi2/koda-store-backend-group-2/issues/1)** must be settled before WP3/WP4 implement stock changes. The trainer's cart stock logic and order transaction instructions must not both deduct stock.
 
 ## Recommended workflow
 

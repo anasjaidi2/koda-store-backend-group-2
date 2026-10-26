@@ -1,29 +1,25 @@
-# Architecture decisions — approval required
+# Technical architecture decisions — pending approval
 
-The following issues are intentionally open. Do not assume a proposed resolution is already approved.
+These are domain and API choices that affect Koda Store correctness. Proposed resolutions are not yet approved.
 
-## ADR-001 — Stock in cart and checkout (BLOCKING)
-The training document says adding to cart immediately reduces stock, but its order transaction instructions also describe stock deduction at checkout. Naively implementing both deducts stock twice.
+## ADR-001 — Inventory changes in cart vs checkout (BLOCKING)
+Training instructions describe stock reduction at cart add and stock deduction during order checkout, which would double-decrement stock if both are implemented naively.
 
-**Proposal:** treat cart-stock reduction as a reservation, and have checkout atomically convert the reservation into a sale *without another deduction*. Define cart expiry, removal, cancellation, concurrency and retry rules. Confirm with instructor before implementing stock mutations.
+**Proposed approach:** cart-side reduction is a reservation, and checkout converts it into a sale without deducting again. Define expiration, removal, cancellation, concurrency, retry and rollback policy; obtain domain approval before stock mutation code.
 
-## ADR-002 — Pricing and currency
-Training specifies EGP, VAT 14% on subtotal, shipping 50 EGP or free when subtotal >= 1000 EGP, and static coupons SAVE10, SAVE20, SAVE50, SAVE80 and OFF50. UI observations include currency symbols inconsistent with EGP and one product price discrepancy. Decide order of discount/tax/shipping calculations, rounding and effective price.
+## ADR-002 — Price, tax and shipping calculation
+Training specifies EGP, 14% VAT, 50 EGP shipping (free at 1000 EGP threshold) and coupons SAVE10, SAVE20, SAVE50, SAVE80, OFF50. Reference UI contains an inconsistent price and currency display. Define effective price, discount/tax order, eligibility and rounding.
 
-## ADR-003 — Canonical HTTP routes
-Training API tables contain inconsistent paths; website analysis proposes `/api/v1` endpoints, not verified reference backend paths. Adopt one consistent routing plan and document any aliases.
+## ADR-003 — Canonical HTTP contract
+Training API paths and inspected UI requirements use different conventions. Agree on /api/v1 paths, response envelope, pagination, error codes, and any supported aliases.
 
-## ADR-004 — Product deletion and images
-Training describes Cloudinary image deletion on product removal; order history must retain item snapshots. Decide archive-versus-delete and image cleanup policy.
+## ADR-004 — Product removal and media
+Choose product archival vs deletion and media cleanup behavior. Historical orders must preserve product snapshots and not become corrupt when catalog content changes.
 
-## ADR-005 — Scope
-Training specifically includes Stripe test payments, OTP/email notification, and dashboard aggregation. Google sign-in, newsletter persistence, category CRUD and settings are not confirmed baseline requirements.
+## ADR-005 — Integrations in scope
+Training includes Stripe test mode, email OTP/updates, and analytics aggregation. Google login, newsletter persistence, category CRUD and editable settings are not demonstrated baseline flows in the inspected applications.
 
-## ADR-006 — Trainer evaluation
-Published weights in training PDF sum to 90%, not 100%. Confirm official scoring with instructor. The team management workbook uses a separate 5-criterion rubric.
+## ADR-006 — OTP lifecycle
+Decide expiration, hashed challenge storage, retry/resend limits, temporary registration data and replay/duplicate protections.
 
-## ADR-007 — OTP registration lifecycle
-Define expiry, hashed OTP storage, retries, resend limits, temporary registration data, and duplicate-email protections.
-
-## Resolution process
-Record decision, date, rationale, affected modules and instructor confirmation where applicable. Changes to contracts must be communicated to all teams.
+Any decision must be reflected consistently in controllers, Mongoose schemas, Joi validation and automated tests.

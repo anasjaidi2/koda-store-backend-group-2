@@ -1,39 +1,45 @@
-# Koda Store — Backend API (Group 2)
+# Koda Store — E-Commerce Backend API
 
-RESTful e-commerce backend for SEF Academy Backend Training. **Active team: six developers and Anas as team leader/developer (7 total).**
+REST API for the Koda Store customer storefront and admin dashboard, built with Node.js, Express.js, and MongoDB/Mongoose.
 
-## Reference apps
+## Reference applications
+
 - [Customer storefront](https://koda-store-3wara.vercel.app/)
 - [Admin dashboard](https://koda-store-dashboard.vercel.app/)
 
-## Stack
-Node.js, Express, MongoDB/Mongoose, JWT, bcryptjs, Joi, Multer, Cloudinary, Nodemailer and Stripe (sandbox). One MVC application.
+## Tech stack
 
-## Getting started
+Node.js, Express.js, MongoDB, Mongoose, JWT, bcryptjs, Joi, Multer, Cloudinary, Nodemailer, and Stripe (test mode). The backend uses a single MVC application.
+
+## Run locally
+
+Requirements: Node.js 22+, npm and MongoDB (local or Atlas).
+
 ```bash
 npm install
 cp .env.example .env
+# Add your own MongoDB and service credentials to .env.
 npm run dev
+```
+
+The API health endpoint is `GET http://localhost:5000/api/v1/health`.
+
+## Tests
+
+```bash
 npm run check
 npm test
 ```
-Set MONGO_URI and other environment variables locally; never commit `.env`. Health: `GET /api/v1/health`.
 
-## Work and deadlines
-**[Current seven-person issue ownership, workload and timelines](docs/TEAM_ALLOCATION_7.md)**
+The repository currently contains the starter Express server and health check; feature endpoints are implemented incrementally. Never commit `.env`, private credentials, or real customer data.
 
-The 5 original work packages remain the planning structure; actual tasks are distributed across modules by ability to parallelize and effort. Every actionable Issue includes start/due dates and owner branch, with the common planned window **2026-10-26 to 2026-11-22**. Member GitHub usernames remain pending verification, except team leader `anasjaidi2`.
+## Technical documentation
 
-**Login first:** implement #9 User/OTP model, then #10 JWT Login/Logout/me/RBAC before protected routes. Resolve blocking [inventory decision #1](https://github.com/anasjaidi2/koda-store-backend-group-2/issues/1) before stock mutations.
-
-## Technical references
-- [Architecture](docs/ARCHITECTURE.md)
-- [API contract](docs/API_CONTRACT_DRAFT.md)
-- [Seven-person task breakdown](docs/TASK_BREAKDOWN.md)
-- [Issue catalog](docs/ISSUE_CATALOG.md)
-- [Open decisions](docs/DECISIONS.md)
-- [Test plan](docs/TEST_PLAN.md)
-- [Branch workflow](docs/BRANCH_WORKFLOW.md)
-- [Contributing](CONTRIBUTING.md)
-
-**Workflow:** personal branch → PR into shared `test` → tests and review → leader integrates stable `test` into `main`. Avoid direct commits to main. Starter Express health endpoint exists; other implementation remains in GitHub Issues.
+- [Backend architecture](docs/ARCHITECTURE.md)
+- [Proposed API contracts](docs/API_CONTRACT_DRAFT.md)
+- [Technical decisions](docs/DECISIONS.md)
+- [API testing criteria](docs/TEST_PLAN.md)
+- [Storefront and admin functional analysis](docs/reference/KODA_BACKEND_ANALYSIS.md)
+- [Detailed proposed API requirements](docs/reference/KODA_API_REQUIREMENTS.md)
+- [Logical database design](docs/reference/KODA_DATABASE_DESIGN.md)
+- [Feature and verification checklist](docs/reference/KODA_FEATURE_CHECKLIST.md)

@@ -1,30 +1,32 @@
 # Backend architecture
 
-The training requires a single Node.js/Express REST API backed by MongoDB/Mongoose, organized with MVC.
+The backend is one Node.js / Express.js REST API with MongoDB/Mongoose, organized into MVC modules.
 
 ```text
 index.js              server entry
 app.js                Express app and global middleware
 DB/                   MongoDB connection
-config/               configuration for external services
+config/               external service configuration
 models/               Mongoose schemas
-controllers/          request handlers and domain logic
+controllers/          request handlers and business logic
 routes/               Express routers
-middleware/           authorization, validation, errors, uploads
+middleware/           authentication, authorization, validation and errors
 validation/           Joi schemas
-utils/                shared pricing, mail and upload helpers
+utils/                shared pricing, mail and image helpers
 tests/                automated tests
-docs/                 project documentation
+docs/                 technical API and data model documentation
 ```
 
-## Responsibilities
-- **WP1** owns User/OTP and auth policies.
-- **WP2** owns Product, reviews and media. Coordinates stock writes with WP3.
-- **WP3** owns Cart, Wishlist, coupons and the approved stock reservation rules.
-- **WP4** owns Order/payment records and transactional order lifecycle.
-- **WP5** builds admin projections/services against shared User/Product/Order models, without duplicating their authoritative data.
+## Modules
 
-Use server-authoritative pricing, explicit role and ownership checks, snapshots for orders, and transactional stock operations. Money, inventory and order statuses have outstanding training/reference discrepancies; see [DECISIONS](DECISIONS.md).
+- **Identity:** users, OTP verification, JWT/session rules, roles and profile/address access.
+- **Catalog:** products, category, search, reviews, images and product administration.
+- **Cart and inventory:** owned carts, wishlist, coupons, stock checks and pricing totals.
+- **Orders and payments:** checkout, immutable snapshots, cancellation, payment events and notifications.
+- **Administration and analytics:** authorized user/order views, status changes and aggregate reporting.
 
-## References
-Detailed draft schemas and endpoints are preserved in `docs/reference`; they were proposals from UI inspection, not discovered server specifications.
+Define one authoritative implementation for pricing and stock mutation. Admin endpoints must call the same underlying domain services as storefront endpoints; do not maintain duplicate sources of truth. Order items and shipping addresses must preserve historical snapshots.
+
+## Requirements references
+
+The four files in [docs/reference](reference/) describe the reference storefront and admin interfaces, proposed endpoints and logical data structures. They are technical **drafts based on UI inspection**, not verified documentation of the existing server. Any discrepancies with training instructions are tracked in [technical decisions](DECISIONS.md).

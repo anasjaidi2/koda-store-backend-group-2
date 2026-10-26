@@ -1,17 +1,17 @@
-# Work package breakdown
+# Seven-contributor work breakdown
 
-These are **five proposed areas for eight developers**. Developers select preferences at the kickoff; no assignments are made before then.
+**Team:** six developers plus Anas as team leader and active contributor. **29 actionable/shared issues** across five original work packages, weighted by story points; parent issues #2–#6 remain package references.
 
-| Work package | Open seats | Major responsibilities |
-| --- | ---: | --- |
-| WP1 Authentication & Profiles | 1 | User/OTP schema, JWT/RBAC, registration verification, recovery, profile and addresses |
-| WP2 Products & Media | 2 | Product schema, public search/filter, reviews, admin product CRUD, Cloudinary gallery |
-| WP3 Cart & Inventory | 2 | Cart, stock lifecycle, wishlist, static coupons, shipping/tax/pricing, admin cart read |
-| WP4 Orders & Payment | 2 | Transactional checkout, order snapshots, cancel, Stripe test webhook, Nodemailer updates |
-| WP5 Administration | 1 | Admin user CRUD, order listings/status changes, MongoDB aggregation dashboard |
+| Contributor | Package responsibilities (cross-package assignments are intentional) | Issues | Points |
+| --- | --- | --- | ---: |
+| Anas | Stock architecture, admin status + analytics + security/integration review | #1, #32–#34 | 17 |
+| Youssef | Auth users, JWT login, OTP and password reset | #9–#12 | 17 |
+| Amr | API contract, catalog and product search/review/admin reads | #7, #14–#16, #19 | 18 |
+| Anmar | Pricing/deletion decision, Cloudinary, admin product CRUD and admin users | #8, #17–#18, #30 | 18 |
+| Aya | Profiles, cart, coupons, wishlist, admin carts | #13, #20, #22–#24 | 18 |
+| Habiba | Inventory concurrency, transactional checkout, customer orders | #21, #25–#26 | 18 |
+| Mai | Stripe sandbox, order email, E2E payment tests, admin order reads | #27–#29, #31 | 19 |
 
-One member within a two-person work package should own a clearly scoped subset of issues; shared interfaces and testing remain collaborative.
+Dates: **26 October–22 November 2026**, provisional and entered into each implementation Issue. Prioritize Login #10 as soon as User model #9 is ready, while settling Issue #1 before stock mutations. Owner is written in the Issue body where the exact collaborator username is unknown.
 
-**Leadership tasks:** approve API/schema contracts, settle blocking stock/pricing decisions, review PRs, coordinate integration and track progress. Issues include acceptance criteria and dependencies.
-
-See [Issue Catalog](ISSUE_CATALOG.md) and GitHub Issues for the actionable work items.
+See [the dated allocation](TEAM_ALLOCATION_7.md) and individual GitHub Issues for acceptance criteria, dates and prerequisites.

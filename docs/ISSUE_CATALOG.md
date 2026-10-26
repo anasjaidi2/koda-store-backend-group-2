@@ -1,29 +1,21 @@
-# GitHub Issues — Group 2
+# GitHub Issues — Group 2 (seven-person plan)
 
-The repository currently tracks **34 open planning Issues**: five parent work packages and 29 actionable/administrative tasks. All remain **unassigned until the kickoff meeting**.
+The repository preserves 34 planning Issues: five package parents (#2–#6), 26 module implementation Issues (#9–#34), and three cross-cutting decisions/tasks (#1, #7, #8). **29 actionable/shared Issues** have named owners, effort points, and planned start/due dates in their descriptions.
 
-## Work Package task order
+| Member | Issues | Points |
+| --- | --- | ---: |
+| Anas (leader + developer) | #1, #32, #33, #34 | 17 |
+| Youssef | #9–#12 | 17 |
+| Amr | #7, #14–#16, #19 | 18 |
+| Anmar | #8, #17–#18, #30 | 18 |
+| Aya | #13, #20, #22–#24 | 18 |
+| Habiba | #21, #25–#26 | 18 |
+| Mai | #27–#29, #31 | 19 |
 
-Each Work Package parent Issue (#2–#6) is a Project Board item containing the package's role and recommended execution order. The Project Board is the task distribution reference. Details remain in each implementation Issue.
+The five work packages remain organizational groups, and coding tasks may be owned by a developer in a different package for balance. See [seven-person allocation](TEAM_ALLOCATION_7.md).
 
-## Main work packages
+**Execution:** #9 User model → #10 JWT Login first; #1 blocking stock decision before #21/#25 stock effects. No task is done without accepted implementation, tests, and reviewed integration.
 
-| Package | Parent issue | Task issues | Proposed seats |
-| --- | --- | --- | ---: |
-| WP1 — Authentication & profiles | #2 | #9–#13 | 1 |
-| WP2 — Products & Cloudinary | #3 | #14–#19 | 2 |
-| WP3 — Cart, wishlist & stock | #4 | #20–#24 | 2 |
-| WP4 — Checkout, orders & Stripe | #5 | #25–#29 | 2 |
-| WP5 — Admin & analytics | #6 | #30–#34 | 1 |
+**Dates:** 2026-10-26 through 2026-11-22 are proposed course dates, recorded per Issue. GitHub Projects *Start date* and *Due date* fields must be updated separately if using the board's native Deadline view; the GitHub connector cannot edit that view.
 
-Shared preparation and architecture tasks: **#1, #7, #8**.
-
-## Blocking technical decision
-
-**[#1 — Resolve cart reservation and order stock mutation](https://github.com/anasjaidi2/koda-store-backend-group-2/issues/1)** must be settled before WP3/WP4 implement stock changes. The trainer's cart stock logic and order transaction instructions must not both deduct stock.
-
-## Recommended workflow
-
-Backlog → Ready → In Progress → Review → Done. A task is complete when its documented acceptance criteria pass, associated tests pass, and its PR is reviewed and merged. Do not measure performance by commit count alone.
-
-Each Issue has objective, acceptance criteria, dependencies and assignment status. Developers can choose top-three preferences at kickoff; the team leader resolves conflicts and balances workload.
+**GitHub assignees:** the leader is `anasjaidi2`; full names/branches for the other six are recorded in Issue bodies, pending verified GitHub handles. Do not assign based on branch names alone.

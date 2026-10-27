@@ -34,5 +34,12 @@ Create a PR **base: test ← compare: your-branch**. Use `Refs #N` for work in p
 - A documentation-only or smoke-test CI pass is not proof that feature schemas or business rules are correct.
 - Inventory and pricing decisions are shared dependencies. Do not begin incompatible stock mutations until Issue #1 is approved.
 
-## Repository owner configuration (GitHub website)
-Configure branch protection/rulesets for **both** `main` and `test`: require PRs; at least one independent approval; required `test` CI check; require conversation resolution; prevent force pushes and branch deletion; restrict bypass permissions; optionally require branches to be up to date before merge. For `main`, only approve promotion PRs from `test`. GitHub may limit branch protection for private repositories on some plans; if protection cannot be enabled, the team lead must enforce this manually and consider the appropriate account plan. 
+## Current manual review rule (no branch protection enabled)
+The team lead has chosen **manual enforcement** of this workflow for now:
+- Contributors only open PRs from their individual branches into `test`; PRs to `main` are not accepted.
+- Before a PR is merged, the lead verifies its base branch is `test`, its linked Issue has the requested deliverables, and the CI checks pass.
+- A teammate reviews the changes; approval and completion are recorded in the PR and Issue.
+- `main` is updated only from an approved and tested `test` integration state, by the lead.
+- Never force-push a shared branch. Every contributor syncs with `test` locally; the lead must not rewrite the contributor's branch.
+
+Note: because no server-side branch protection is configured, these are **team agreements**, not enforced GitHub permissions. The repository owner may decide to enable protection later.

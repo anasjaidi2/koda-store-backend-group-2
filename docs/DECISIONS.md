@@ -1,7 +1,7 @@
 # Technical architecture decisions — pending approval
 
 These are domain and API choices that affect Koda Store correctness. Proposed resolutions are not yet approved.
-# ADR-001: Cart Reservation and Stock Management
+## ADR-001: Cart Reservation and Stock Management
 
 **Status:** Proposed — Pending Trainer and Team Approval
 

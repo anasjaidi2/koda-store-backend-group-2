@@ -9,7 +9,7 @@
     "start": "node index.js",
     "dev": "node --watch index.js",
     "test": "node --test",
-    "check": "node --check app.js && node --check index.js"
+    "check": "node scripts/check-syntax.js"
   },
   "engines": {
     "node": ">=22"

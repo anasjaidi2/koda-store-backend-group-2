@@ -38,6 +38,14 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
+    addresses: [{
+        street: { type: String, trim: true },
+        city: { type: String, trim: true },
+        state: { type: String, trim: true },
+        postalCode: { type: String, trim: true },
+        country: { type: String, trim: true },
+        isDefault: { type: Boolean, default: false }
+    }],
     resetPasswordToken: String,
     resetPasswordExpire: Date
 }, { timestamps: true });

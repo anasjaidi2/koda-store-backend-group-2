@@ -1,5 +1,6 @@
-import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
+import mongoose from "mongoose"
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken"
 
 const userSchema = new mongoose.Schema({
     username: {
@@ -14,12 +15,15 @@ const userSchema = new mongoose.Schema({
         required: [true, 'Email is required'],
         unique: true,
         lowercase: true,
-        trim: true
+        trim: true,
+        match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/, 'Please fill a valid email address']
     },
     password: {
         type: String,
         required: [true, 'Password is required'],
-        select: false
+        select: false,
+        minlength: 8,
+        match: [/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#\$%\^&\*])/, "Password must include uppercase , lowercase , numbers , speacial characters"]
     },
     phone: {
         type: String,
@@ -46,6 +50,12 @@ const userSchema = new mongoose.Schema({
         country: { type: String, trim: true },
         isDefault: { type: Boolean, default: false }
     }],
+    tokens : [
+      {
+        type: String,
+        trim: true
+      }
+    ],
     resetPasswordToken: String,
     resetPasswordExpire: Date
 }, { timestamps: true });
@@ -65,4 +75,28 @@ userSchema.methods.comparePassword = async function (enteredPassword) {
     return await bcrypt.compare(enteredPassword, this.password);
 };
 
-export default mongoose.model('User', userSchema);
+// token
+userSchema.methods.generateToken = async function () {
+  const user = this;
+  const token = jwt.sign(
+    { _id: user._id, role: user.role }, 
+    process.env.JWT_SECRET,
+    { expiresIn: process.env.JWT_EXPIRE || '7d' }
+  );
+  user.tokens.push(token);
+
+  await user.save();
+  return token;
+};
+
+// hide privet data
+userSchema.methods.toJSON = function () {
+  const user = this.toObject()
+  delete user.password
+  delete user.tokens
+
+  return user;
+}
+
+const User = mongoose.model('User', userSchema);
+export default User;

@@ -16,20 +16,20 @@ The four [historical reference reports](docs/reference/README.md) are **non-auth
 
 ## Stack
 
-Node.js 22+, Express, MongoDB/Mongoose, JWT, bcryptjs, Joi, Multer, Cloudinary, Nodemailer, Stripe **test mode**. One modular MVC application.
+Node.js 22+, Express, MongoDB/Mongoose, JWT, bcryptjs, Joi, Multer, Cloudinary, Nodemailer, Stripe **test mode**. One modular MVC application using **native ES Modules** (`import` / `export`). New JavaScript files must use ESM rather than CommonJS.
 
 ## Local setup
 
 Requires Node.js 22+, npm, and MongoDB (local or Atlas).
 
 ```bash
-npm install
+npm ci
 cp .env.example .env
 # Configure MongoDB and any service credentials you use.
 npm run dev
 ```
 
-Use `npm ci` once a valid `package-lock.json` is committed. Until then, use `npm install`. Never commit `.env` or credentials.
+The project includes `package-lock.json`, so use `npm ci` for reproducible installation. Never commit `.env` or credentials.
 
 Check `GET http://localhost:5000/api/v1/health`.
 
@@ -40,7 +40,7 @@ npm run check
 npm test
 ```
 
-These currently provide starter syntax/health checks. Feature owners add focused checks for their functionality; passing the starter checks **does not prove unfinished features work**.
+These currently provide starter syntax/health/model checks. Feature owners add focused checks for their functionality; passing the starter checks **does not prove unfinished features work**.
 
 ## Team workflow
 

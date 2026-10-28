@@ -1,9 +1,10 @@
 // Syntax-check every project JavaScript file, not only app.js and index.js.
-const fs = require('node:fs');
-const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const exclude = new Set(['node_modules', '.git', 'coverage', 'dist', 'build']);
 const files = [];
 

@@ -135,4 +135,13 @@ For a subtotal of **699.98 EGP**:
 - Use **one canonical Wishlist model**, with one Wishlist per User and references to saved Products.
 - Do not maintain a second independently updated copy of Wishlist items inside the User document.
 
+## ADR-008 — Native ES Modules
+
+**Status:** Agreed — matching the instructor's demonstrated module system
+
+- The backend uses native ES Modules (`"type": "module"` in `package.json`).
+- Use `import` / `export`, not CommonJS `require()` / `module.exports`, in JavaScript application code, scripts, and tests.
+- Include `.js` extensions in relative import paths.
+- Preserve existing application behavior during the module-system transition; members with ongoing work should sync the updated `test` branch and adapt their own imports/exports.
+
 These shared rules should be applied consistently by the relevant feature owners. Keep tests focused on core behavior, with automated coverage for important authentication, stock, pricing, checkout, and payment paths.

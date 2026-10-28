@@ -1,7 +1,7 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const http = require('node:http');
-const app = require('../app');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import app from '../app.js';
 
 test('health endpoint returns status ok', async () => {
   const server = http.createServer(app).listen(0);

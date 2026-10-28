@@ -1,250 +1,73 @@
-# Proposed API contracts — draft
+# Shared API Contract — Working Guide
 
-The [training document](reference/) defines an API outline and required workflows. The website analysis supplies a second, more detailed proposed API inventory in [KODA_API_REQUIREMENTS.md](reference/KODA_API_REQUIREMENTS.md).
+This guide coordinates development across WP1–WP5. The official backend training requirements are the reference; [DECISIONS.md](DECISIONS.md) records resolved ambiguities. This guide is a **working contract**, not a claim that all routes have been implemented, and does not require a separate proposal/approval step for ordinary changes.
 
-These are **drafts**, not verified implementation details of the reference server. Before feature routes merge, approve ADR-003 and ensure controllers/models use one contract.
+**Prefix:** `/api/v1`
 
-Suggested base prefix: `/api/v1`.
+## Route families
 
-Domain families:
-- Authentication and profiles: `/auth`, `/me`
-- Public catalog, reviews: `/products`, `/categories`
-- Wishlist and shopping cart: `/me/wishlist`, `/me/cart`
-- Checkout and user orders: `/orders`, `/me/orders`
-- Admin products/users/orders/carts/analytics: `/admin/*`
-
-## Shared response conventions
-Return consistent JSON for success and errors. Pagination metadata must include filtered totals. Derive user identity from validated authentication rather than client-provided IDs. Do not return password hashes or OTP secrets.
-
-Stock reservation versus checkout deduction, coupon/tax precedence, order transitions and payment states remain open decisions.
-
-## Authentication API Contract
-
-Base URL: `/api/v1`
-
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| POST | `/auth/login` | Public | Authenticate user |
-| POST | `/auth/logout` | Authenticated | Log out current user |
-| GET | `/auth/me` | Authenticated | Get current user information |
-
-**Status:** Proposed — pending team approval.
-
-### Login Request
-
-**Endpoint:** `POST /api/v1/auth/login`
-
-**Request Body:**
-
-```json
-{
-  "email": "user@example.com",
-  "password": "examplePassword123"
-}
-```
-
-**Required Fields:**
-- `email`: User email address.
-- `password`: User password.
-
-
-### Login Response
-
-**Status:** `200 OK`
-
-**Response Body:**
-
-```json
-{
-  "data": {
-    "user": {
-      "id": "123",
-      "email": "user@example.com",
-      "role": "customer"
-    },
-    "accessToken": "<JWT_ACCESS_TOKEN>"
-  }
-}
-```
-
-**Response Fields:**
-- `user`: Authenticated user information.
-- `accessToken`: JWT used for authenticated requests.
-
-
-### Login Error Response
-
-**Status:** `401 Unauthorized`
-
-**Response Body:**
-
-```json
-{
-  "error": {
-    "code": "INVALID_CREDENTIALS",
-    "message": "Invalid email or password"
-  }
-}
-```
-
-**Security Rules:**
-- Do not reveal whether the email exists.
-- Never return the password or password hash.
-- Return the same error for an incorrect email or password.
-
-
-
-### JWT Authentication
-
-**Authentication Type:** Bearer Token (JWT)
-
-**Request Header:**
-
-`Authorization: Bearer <accessToken>`
-
-**Authentication Rules:**
-- Public endpoints do not require authentication.
-- Protected endpoints require a valid JWT.
-- Admin endpoints require a valid JWT with the `admin` role.
-- Expired or invalid tokens return `401 Unauthorized`.
-- Authenticated users without sufficient permissions receive `403 Forbidden`.
-- Never include JWT tokens in URL parameters.
-
-**Status:** Proposed — pending frontend integration verification.
-
-
-### Get Current User
-
-**Endpoint:** `GET /api/v1/auth/me`
-
-**Access:** Authenticated users only
-
-**Required Header:**
-
-`Authorization: Bearer <accessToken>`
-
-**Success Status:** `200 OK`
-
-**Response Body:**
-
-```json
-{
-  "data": {
-    "id": "123",
-    "email": "user@example.com",
-    "role": "customer"
-  }
-}
-```
-
-**Error Status:** `401 Unauthorized`
-
-**Rules:**
-- Extract the user identity from the verified JWT.
-- Never trust a user ID provided by the client.
-- Never return passwords or password hashes.
-- Return `401` if the token is missing, invalid, or expired.
-
-**Status:** Proposed — pending team approval.
-
-## Model Ownership
-
-Each database model has one primary owner responsible for its schema and core business rules.
-
-| Model | Responsible Developer | Issue |
+| Family | Typical operations | Main Issues |
 |---|---|---|
-| User / OTP | Anmar | #9 |
-| Product | Amr | #14 |
-| Review | Zainab | #16 |
-| Cart | Mai | #20 |
-| Inventory | Habiba | #21 |
-| Coupon / Pricing | Habiba | #22 |
-| Wishlist | Mai | #23 |
-| Order | Anmar | #25 |
-| Payment | Anmar | #27 |
+| `/auth` | Register/send OTP, verify OTP, login, logout, current user, forgot-password OTP | #10–#12 |
+| `/users` | User management (admin), customer profile/addresses where appropriate | #13, #30 |
+| `/products` | Product listing, search, details and reviews | #15, #16 |
+| `/admin/products` | Product create/update/delete and admin listing | #17, #19 |
+| `/carts` | Get Cart, add/update/remove/clear items, apply/remove coupon | #20–#22 |
+| `/wishlists` | User Wishlist read/add/remove/clear | #23 |
+| `/orders` | Checkout, customer history/details/cancel | #25, #26 |
+| `/admin` | Admin carts/wishlists, users, orders and dashboard analytics | #24, #30–#33 |
+| Payment routes | Stripe PaymentIntent and verified webhook; exact route set by #27 | #27 |
 
-### Ownership Rules
+Use the route names from the training document as the default. Correct obvious training-document typos (notably admin Order endpoints incorrectly labeled as Cart/dashboard endpoints). Do not introduce alternate `/me/cart` or `/me/wishlist` families as separate backends unless frontend integration actually requires an alias.
 
-- Each model has one primary owner.
-- Other developers can use shared models but must coordinate schema changes with their owners.
-- Avoid duplicate models and business logic.
-- Shared schema changes must be reviewed before merging.
-- Admin and customer APIs must use the same underlying models.
+## Authentication example
 
-**Status:** Proposed — pending team approval.
-
-## Pagination Contract
-
-All paginated APIs must follow the same structure.
-
-### Query Parameters
-
-- `page`: Page number (default: 1).
-- `limit`: Number of items per page.
-- `sort`: Sorting option.
-- `search`: Optional search keyword.
-
-### Example Request
-
-`GET /api/v1/products?page=1&limit=12`
-
-### Success Response
+**POST** `/api/v1/auth/login`
 
 ```json
-{
-  "data": [
-    {
-      "id": "123",
-      "name": "T-Shirt",
-      "price": 250
-    }
-  ],
-  "meta": {
-    "page": 1,
-    "limit": 12,
-    "total": 100,
-    "totalPages": 9
-  }
-}
+{"email":"user@example.com","password":"examplePassword123"}
 ```
 
-### Pagination Rules
-
-- Page numbers start at 1.
-- The maximum allowed limit is 100.
-- Total represents the number of matching records.
-- TotalPages is calculated using Math.ceil(total / limit).
-- Empty results return an empty data array.
-- All paginated endpoints must return the same metadata structure.
-
-**Status:** Proposed — pending team approval.
-
-## Validation Contract
-
-All API input validation must use Joi.
-
-### Validation Rules
-
-- Validate request body, query parameters, and route parameters.
-- Reject invalid input before executing controller logic.
-- Use HTTP status `422` for field validation errors.
-- Use consistent error codes and messages.
-- Never expose passwords, tokens, or sensitive data in errors.
-
-### Validation Error Response
-
-**Status:** `422 Unprocessable Entity`
+Example success (`200`):
 
 ```json
-{
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Invalid request data",
-    "fields": {
-      "email": ["Email is required"]
-    }
-  }
-}
+{"data":{"user":{"id":"123","email":"user@example.com","role":"customer"},"accessToken":"<JWT_ACCESS_TOKEN>"}}
 ```
 
-**Status:** Proposed — pending team approval.
+Example bad credentials (`401`):
+
+```json
+{"error":{"code":"INVALID_CREDENTIALS","message":"Invalid email or password"}}
+```
+
+**GET** `/api/v1/auth/me` requires `Authorization: Bearer <accessToken>` and returns the current user's safe details; **POST** `/api/v1/auth/logout` follows the team's JWT design. Never reveal passwords, password hashes, OTP values or credentials. Invalid or expired JWTs yield `401`; authenticated users lacking permission yield `403`. Do not trust client-submitted user IDs or amounts.
+
+## Common response conventions
+
+- Success: `{"data": ...}`; errors: `{"error":{"code":"...","message":"..."}}`.
+- Use Joi for input validation. For invalid fields use `422` and optionally `error.fields`.
+- Lists can include `meta: {"page":1,"limit":12,"total":100,"totalPages":9}`; count only matching records and return `[]` for empty results.
+- Use consistent status codes and avoid leaking internal errors.
+- Prefer one simple route per behavior. Add frontend-only reads only when demonstrated to be necessary.
+
+## Model ownership and coordination
+
+| Data or feature | Owner (Issue) | Important coordination |
+|---|---|---|
+| User and OTP models | Anmar (#9) | Youssef (#10–#12), Aya (#13) |
+| Product model | Amr (#14) | Zainab (#16 embedded reviews), Aya (#17), Mai (#18), Habiba (#21) |
+| Cart model / CRUD | Mai (#20) | Habiba (#21 stock, #22 pricing) |
+| Wishlist model | Mai (#23) | Habiba (#24 admin reads) |
+| Order model / checkout | Anmar (#25) | Aya (#26), Stripe (#27), Habiba (#21/#22), Youssef (#28) |
+| Admin orders and analytics | Zainab (#31/#33), Lead (#32) | Order and User owners |
+
+Reviews are **embedded in Product**, not a standalone Review collection. Inventory, coupon/pricing and payment do **not** require separate database collections merely because there are separate Issues. Wishlist has one canonical collection; do not duplicate independently updated product lists in User.
+
+## Agreed behavior
+
+- Stock deducts when added to Cart; quantity decreases/removals return it; checkout does not deduct twice; eligible cancellation restores once. No reservation TTL worker is required (known abandoned-cart limitation).
+- Currency EGP; shipping, VAT, coupon sequence and rounding follow [DECISIONS.md](DECISIONS.md).
+- Admin Product deletion removes Product and Cloudinary media, while historical Order snapshots remain readable.
+- Stripe operates in test mode; verify webhook signatures; Nodemailer sends OTP and Order notifications.
+
+Each owner updates the relevant contract example when a route is implemented or deliberately changed. Keep this document concise and consistent with working code.

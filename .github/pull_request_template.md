@@ -1,16 +1,13 @@
 ## Related Issue
-Closes #
+Refs #<issue-number> (replace with the real number; use Closes only if complete)
 
-## Summary
+## What changed?
+Briefly describe the feature or fix.
 
-## How to test
+## How did you test it?
 - [ ] `npm run check`
 - [ ] `npm test`
+- Manual checks / limitations (if any):
 
-## API / schema impact
-
-## Checklist
-- [ ] No secrets or personal data committed
-- [ ] Validation and authorization checked
-- [ ] Docs updated for changed contracts
-- [ ] Dependencies and decisions reviewed
+## Anything others need to know?
+API/model changes, dependencies, or environment variables (never paste secret values).

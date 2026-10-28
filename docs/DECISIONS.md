@@ -1,11 +1,33 @@
 # Technical architecture decisions — pending approval
 
 These are domain and API choices that affect Koda Store correctness. Proposed resolutions are not yet approved.
+## ADR-001: Cart Reservation and Stock Management
 
-## ADR-001 — Inventory changes in cart vs checkout (BLOCKING)
-Training instructions describe stock reduction at cart add and stock deduction during order checkout, which would double-decrement stock if both are implemented naively.
+**Status:** Proposed — Pending Trainer and Team Approval
 
-**Proposed approach:** cart-side reduction is a reservation, and checkout converts it into a sale without deducting again. Define expiration, removal, cancellation, concurrency, retry and rollback policy; obtain domain approval before stock mutation code.
+## Context
+
+The training documentation specifies stock deduction when adding items to the cart and also during order creation. Applying both independently could deduct stock twice. A clear reservation policy is needed to prevent overselling and keep inventory consistent.
+
+## Proposed Decision
+
+- **Cart Persistence:** Cart items remain saved in the database across sessions, even if the user closes the website.
+- **Stock Reservation:** Adding an item reserves its quantity by reducing available stock. Updating quantities adjusts the reservation by the difference only.
+- **Reservation Expiration:** Reservations expire after an agreed period. Expired reservations release stock, but cart items remain visible temporarily.
+- **Checkout:** If checkout starts before expiration, the reservation is extended for an agreed period. Successful checkout converts the reservation into an order allocation without deducting stock again.
+- **Expired Reservations:** Before checkout, the system rechecks availability and creates a new reservation if enough stock remains. Otherwise, checkout is blocked for the unavailable quantity.
+- **Cart Cleanup:** Inactive carts may be deleted after an agreed period. Carts involved in an active checkout must not be deleted automatically.
+- **Removal and Cancellation:** Removing cart items, clearing the cart, or cancelling an eligible order must restore stock exactly once when applicable.
+
+## Consistency Requirements
+
+Inventory updates must be atomic, and available stock must never become negative. Concurrent checkout, reservation expiration, or retries must not cause duplicate stock deductions or restorations. Failed database transactions must roll back consistently, and payment failures must not cause inconsistent inventory states.
+
+## Open Questions
+
+1. What should the reservation and checkout extension periods be?
+2. How long should an inactive cart be retained?
+
 
 ## ADR-002 — Price, tax and shipping calculation
 Training specifies EGP, 14% VAT, 50 EGP shipping (free at 1000 EGP threshold) and coupons SAVE10, SAVE20, SAVE50, SAVE80, OFF50. Reference UI contains an inconsistent price and currency display. Define effective price, discount/tax order, eligibility and rounding.

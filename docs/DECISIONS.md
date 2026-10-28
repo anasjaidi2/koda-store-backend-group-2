@@ -1,47 +1,138 @@
-# Technical architecture decisions — pending approval
+# Technical Architecture Decisions
 
-These are domain and API choices that affect Koda Store correctness. Proposed resolutions are not yet approved.
-## ADR-001: Cart Reservation and Stock Management
+This document records the shared technical decisions for Koda Store. The official backend training requirements are the primary reference; the storefront and dashboard are used to identify additional functionality actually needed by the application.
 
-**Status:** Proposed — Pending Trainer and Team Approval
+## ADR-001 — Cart and Stock Management
 
-## Context
+**Status:** Agreed — Issues #1 and #21
 
-The training documentation specifies stock deduction when adding items to the cart and also during order creation. Applying both independently could deduct stock twice. A clear reservation policy is needed to prevent overselling and keep inventory consistent.
+### Stock Rules
+- Each customer has a persistent Cart; its items remain saved across sessions.
+- Adding a Product to the Cart reduces its available stock immediately.
+- Increasing an item's quantity deducts only the additional units.
+- Decreasing an item's quantity restores the difference.
+- Removing an item or clearing the Cart restores its reserved stock.
+- Successful Checkout converts the reserved Cart items into an Order; stock is **not deducted again**.
+- Cancelling an eligible Order restores its stock **once**.
 
-## Proposed Decision
+### Consistency and Scope
+- Reject quantities greater than available stock; stock must never become negative.
+- Use safe database updates and ensure failed operations do not leave incorrect stock or Order data.
+- No reservation-expiration timer, extension process, or background cleanup worker is required.
+- **Known limitation:** an abandoned Cart can keep stock reserved until its items are changed or cleared.
+- Cart (#20), Inventory (#21), Checkout (#25), and Cancellation (#26) must apply the same rules.
 
-- **Cart Persistence:** Cart items remain saved in the database across sessions, even if the user closes the website.
-- **Stock Reservation:** Adding an item reserves its quantity by reducing available stock. Updating quantities adjusts the reservation by the difference only.
-- **Reservation Expiration:** Reservations expire after an agreed period. Expired reservations release stock, but cart items remain visible temporarily.
-- **Checkout:** If checkout starts before expiration, the reservation is extended for an agreed period. Successful checkout converts the reservation into an order allocation without deducting stock again.
-- **Expired Reservations:** Before checkout, the system rechecks availability and creates a new reservation if enough stock remains. Otherwise, checkout is blocked for the unavailable quantity.
-- **Cart Cleanup:** Inactive carts may be deleted after an agreed period. Carts involved in an active checkout must not be deleted automatically.
-- **Removal and Cancellation:** Removing cart items, clearing the cart, or cancelling an eligible order must restore stock exactly once when applicable.
+## ADR-002 — Pricing, Tax, Shipping and Coupons
 
-## Consistency Requirements
+**Status:** Agreed — Issue #8
 
-Inventory updates must be atomic, and available stock must never become negative. Concurrent checkout, reservation expiration, or retries must not cause duplicate stock deductions or restorations. Failed database transactions must roll back consistently, and payment failures must not cause inconsistent inventory states.
+### Product Prices
+- Currency: **EGP**.
+- `price` is the original Product price.
+- `discountPrice` is the final sale price, not the amount discounted.
+- If `discountPrice` is missing, `null`, or `0`, use `price`.
+- A positive `discountPrice` must not exceed `price`.
+- Reject negative or invalid monetary amounts.
 
-## Open Questions
+### Tax and Shipping
+- VAT is **14% of the Cart subtotal**.
+- Shipping costs **50 EGP** when subtotal is below **1,000 EGP**.
+- Shipping is **free** when subtotal is **1,000 EGP or more**.
+- Determine free-shipping eligibility using the subtotal **before coupon discounts**.
+- Shipping is not included in the VAT calculation.
 
-1. What should the reservation and checkout extension periods be?
-2. How long should an inactive cart be retained?
+### Coupons
+- `SAVE10`: 10% off subtotal.
+- `SAVE20`: 20% off subtotal.
+- `SAVE50`: 50% off subtotal.
+- `SAVE80`: 80% off subtotal.
+- `OFF50`: 50 EGP off subtotal.
+- Allow one coupon per Cart at a time. Coupon discount cannot exceed subtotal.
 
+### Calculation Order
+1. `effectivePrice = discountPrice > 0 ? discountPrice : price`.
+2. `subtotal = sum(effectivePrice × quantity)`.
+3. `shipping = subtotal >= 1000 ? 0 : 50`.
+4. `tax = subtotal × 0.14`.
+5. `discount = coupon discount calculated from subtotal`.
+6. `total = subtotal + shipping + tax - discount`.
 
-## ADR-002 — Price, tax and shipping calculation
-Training specifies EGP, 14% VAT, 50 EGP shipping (free at 1000 EGP threshold) and coupons SAVE10, SAVE20, SAVE50, SAVE80, OFF50. Reference UI contains an inconsistent price and currency display. Define effective price, discount/tax order, eligibility and rounding.
+Use the same server-side calculation for Cart (#22) and Checkout (#25). Do not trust amounts submitted by the frontend.
 
-## ADR-003 — Canonical HTTP contract
-Training API paths and inspected UI requirements use different conventions. Agree on /api/v1 paths, response envelope, pagination, error codes, and any supported aliases.
+### Rounding Convention
+- Represent and display monetary totals to **two decimal places** in EGP.
+- Round the calculated tax, coupon discount, and final amount to two decimal places using ordinary decimal half-up rounding.
+- This is the team's implementation convention; the training material does not specify its precise rounding method.
 
-## ADR-004 — Product removal and media
-Choose product archival vs deletion and media cleanup behavior. Historical orders must preserve product snapshots and not become corrupt when catalog content changes.
+### Example
+For a subtotal of **699.98 EGP**:
 
-## ADR-005 — Integrations in scope
-Training includes Stripe test mode, email OTP/updates, and analytics aggregation. Google login, newsletter persistence, category CRUD and editable settings are not demonstrated baseline flows in the inspected applications.
+| Component | No coupon | `SAVE10` |
+|---|---:|---:|
+| Subtotal | 699.98 | 699.98 |
+| Shipping | 50.00 | 50.00 |
+| VAT (14%) | 98.00 | 98.00 |
+| Coupon discount | 0.00 | 70.00 |
+| **Total** | **847.98** | **777.98** |
 
-## ADR-006 — OTP lifecycle
-Decide expiration, hashed challenge storage, retry/resend limits, temporary registration data and replay/duplicate protections.
+## ADR-003 — Shared HTTP API Contract
 
-Any decision must be reflected consistently in controllers, Mongoose schemas, Joi validation and automated tests.
+**Status:** Working agreement — Issue #7
+
+- Use `/api/v1` as the base URL.
+- Follow the endpoint families in the training requirements: `/auth`, `/users`, `/products`, `/carts`, `/orders`, `/wishlists`, and `/admin` as applicable.
+- Correct obvious route inconsistencies in the reference material; add other endpoints only when needed by the actual Koda frontend.
+- Return consistent success/error JSON, including pagination metadata for paginated endpoints.
+- Validate inputs, derive the current user from verified authentication, and enforce admin-only access on admin routes.
+- The endpoint details live in `docs/API_CONTRACT_DRAFT.md`; update that document as working routes are implemented. No separate proposal-and-approval process is required for ordinary implementation details.
+
+## ADR-004 — Product Deletion and Cloudinary Images
+
+**Status:** Agreed — Issue #8
+
+### Product Deletion
+- Only an authenticated **admin** can delete a Product.
+- Product deletion must remove the Product document from MongoDB and its associated images from Cloudinary, as required by the training project.
+- Store the Cloudinary `public_id` alongside each image URL so images can be identified for removal.
+- Handle failures from MongoDB or Cloudinary explicitly; do not report complete success when only one part was removed.
+- An archival or recovery service is not required unless the actual frontend needs it.
+
+### Historical Orders
+- Orders must save snapshots of purchased item names, prices, quantities, and relevant image information.
+- Removing a Product must not delete past Orders or erase their saved item information.
+- Historical Orders must remain readable even if the original Product no longer exists.
+
+### Ownership
+- **#17:** Admin Product CRUD and deletion.
+- **#18:** Cloudinary image upload and removal.
+- **#25:** Order item snapshots.
+
+## ADR-005 — Integrations in Scope
+
+**Status:** Required by training scope
+
+- Implement **Stripe test-mode payments**, email OTP/verification, order/status emails, Cloudinary product images, and admin analytics as described in the training requirements.
+- Features not included in the training requirements should be added only if the real storefront or dashboard needs them.
+- Do not introduce extra services, approval chains, or architectural complexity without a clear need.
+
+## ADR-006 — OTP and Temporary Registration Data
+
+**Status:** Implementation guidance — Issues #11 and #12
+
+- OTP values must expire and must not be returned in normal API responses.
+- Registration and password-recovery flows must verify the supplied code before taking the protected action.
+- Never store a customer's plaintext password in temporary `userData`; store a password hash if temporary registration data must include a password.
+- Hashing OTP codes before storing them is recommended and should be handled by the OTP generation/verification implementation.
+- Keep the OTP **model definition** in #9 separate from registration/verification behavior in #11 and password recovery in #12.
+- No complex resend, attempt-tracking, or background lifecycle framework is required for the simplified training scope.
+
+## ADR-007 — Reviews and Wishlist Data Ownership
+
+**Status:** Agreed — Issues #16 and #23
+
+- Store Product reviews inside the **Product document**. Allow no more than one review by the same user for the same Product.
+- Maintain the Product's average rating and review count consistently.
+- Use **one canonical Wishlist model**, with one Wishlist per User and references to saved Products.
+- Do not maintain a second independently updated copy of Wishlist items inside the User document.
+
+These shared rules should be applied consistently by the relevant feature owners. Keep tests focused on core behavior, with automated coverage for important authentication, stock, pricing, checkout, and payment paths.

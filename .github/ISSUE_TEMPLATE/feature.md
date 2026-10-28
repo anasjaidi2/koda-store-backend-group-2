@@ -1,21 +1,21 @@
 ---
 name: Feature task
-about: Plan and implement a backend feature
+about: Small backend feature or fix
 title: "[WP] "
 labels: ""
 assignees: ""
 ---
 
-## Goal
+## Task
+What should work?
 
-## Deliverables
+## Requirements
+- 
+- 
 
-## Acceptance criteria
-- [ ] Working endpoint/service
-- [ ] Validation and authorization
-- [ ] Automated tests
-- [ ] API documentation
+## Done when
+- Main behavior works.
+- Important validation/permissions are checked.
+- Tests or simple verification steps are provided.
 
-## Dependencies
-
-## Notes
+## Depends on (only if needed)

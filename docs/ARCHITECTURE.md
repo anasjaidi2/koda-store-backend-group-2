@@ -2,6 +2,8 @@
 
 One Node.js / Express REST API with MongoDB/Mongoose, using simple MVC-style modules.
 
+**Module system:** Native ES Modules (`"type": "module"`). Use `import` and `export` in JavaScript files; relative imports must include `.js` (for example, `import app from './app.js'`). Do not introduce `require()` or `module.exports` in new application code.
+
 ```text
 index.js       server entry
 app.js         Express application and middleware

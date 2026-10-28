@@ -1,7 +1,7 @@
-const test = require('node:test');
-const assert = require('node:assert');
-const User = require('../models/User.model');
-const OTP = require('../models/OTP.model');
+import test from 'node:test';
+import assert from 'node:assert';
+import User from '../models/User.model.js';
+import OTP from '../models/OTP.model.js';
 
 test('should normalize email and hash password before saving user', async () => {
     const userData = {

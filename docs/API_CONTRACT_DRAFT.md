@@ -40,7 +40,16 @@ Example bad credentials (`401`):
 {"error":{"code":"INVALID_CREDENTIALS","message":"Invalid email or password"}}
 ```
 
-**GET** `/api/v1/auth/me` requires `Authorization: Bearer <accessToken>` and returns the current user's safe details; **POST** `/api/v1/auth/logout` follows the team's JWT design. Never reveal passwords, password hashes, OTP values or credentials. Invalid or expired JWTs yield `401`; authenticated users lacking permission yield `403`. Do not trust client-submitted user IDs or amounts.
+**GET** `/api/v1/auth/me` requires `Authorization: Bearer <accessToken>` and returns the current user's safe details; **POST** `/api/v1/auth/logout` revokes that stored JWT. The existing **POST** `/api/v1/auth/logoutAll` revokes all of the user's stored JWTs. Never reveal passwords, password hashes, OTP values or credentials. Invalid or expired JWTs yield `401`; authenticated users lacking permission yield `403`. Do not trust client-submitted user IDs or amounts.
+
+### Implemented Login and authorization (#10)
+
+- Customers and admins both use `POST /api/v1/auth/login`. Only email/password are used; email is trimmed/lowercased and invalid input returns `422` (`VALIDATION_ERROR`). Incorrect credentials return `401` (`INVALID_CREDENTIALS`).
+- Login returns `data.accessToken` and the sanitized `data.user` shown above. Existing `success: true`, top-level `token` (the same JWT), and `user._id` are retained for compatibility; `user.id` is also provided. User response fields are explicitly allowlisted so OTP/reset/session fields remain private.
+- `POST /api/v1/auth/loginAdmin` remains a compatibility alias to the same public Login handler, for either role. It grants no admin privileges by itself. New clients should use `/auth/login`; the dashboard must check the returned role and the API must protect every admin resource.
+- Admin feature routers must run `auth` (also exported as `protect`) **before** `adminOnly`: `router.get('/resource', auth, adminOnly, handler)`. Authentication verifies the HS256 JWT and its presence in the User's stored tokens. Authorization reads the current database role; it does not trust a submitted role or a stale JWT role.
+- Missing/invalid/revoked JWTs return `401` (`UNAUTHENTICATED`); an authenticated customer on an admin resource gets `403` (`FORBIDDEN`). `adminOnly` fails closed with `401` when called without an authenticated user. Reversed middleware order denies even valid admins and must be corrected, not used as a Login flow.
+- Frontend source/configuration is not present in this repository. Browser-to-API integration remains unverified; the alias and legacy success fields are retained to minimize compatibility risk.
 
 ## Common response conventions
 
@@ -71,3 +80,4 @@ Reviews are **embedded in Product**, not a standalone Review collection. Invento
 - Stripe operates in test mode; verify webhook signatures; Nodemailer sends OTP and Order notifications.
 
 Each owner updates the relevant contract example when a route is implemented or deliberately changed. Keep this document concise and consistent with working code.
+

@@ -1,5 +1,5 @@
 import express from 'express';
-import { auth, adminOnly } from '../middleware/auth.middleware.js';
+import { auth } from '../middleware/auth.middleware.js';
 import { login, logout, logoutAll, getMe, deleteAccount } from '../controllers/auth.controller.js';
 
 const router = express.Router();
@@ -10,7 +10,9 @@ router.get('/me', auth, getMe);
 
 
 // Additional
-router.post('/loginAdmin', adminOnly, login);
+// Compatibility alias: authentication is shared; protect admin resources with
+// auth followed by adminOnly, after Login has established the user's identity.
+router.post('/loginAdmin', login);
 router.post('/logoutAll', auth, logoutAll);
 router.post('/deleteAccount', auth, deleteAccount);
 

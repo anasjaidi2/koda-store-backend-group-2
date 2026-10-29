@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken"
-import User from "../models/User.model"
+import User from "../models/User.model.js"
 
-const auth = async (req, res, next) => {
+export const auth = async (req, res, next) => {
   try {
     const token = req.header('Authorization').replace('Bearer ','')
     const decode = jwt.verify(token, process.env.JWT_SECRET)
@@ -17,10 +17,15 @@ const auth = async (req, res, next) => {
     }
     req.user = user
     req.token = token
-    next()
+    return next()
   } catch (error) {
-    res.status(401).send({error:'Please authenticate'})
+    return res.status(401).send({error:'Please authenticate'})
   }
 }
 
-export default auth
+export const adminOnly = (req, res, next) => {
+  if (req.user && req.user.role === 'admin') {
+    return next();
+  }
+  return res.status(403).json({ error: 'Access denied. Admins only.' });
+};

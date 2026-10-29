@@ -3,13 +3,16 @@ import User from '../models/User.model.js';
 export const getMe = async (req, res) => {
   try {
     res.status(200).json({
-      status: 'success',
+      success: true,
       data: {
         user: req.user
       }
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
   }
 };
 
@@ -33,12 +36,15 @@ export const login = async (req, res) => {
     const token = await user.generateToken();
 
     res.status(200).json({
-      status: 'success',
+      success: true,
       token,
       data: { user }
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
   }
 };
 
@@ -48,9 +54,12 @@ export const logout = async (req, res) => {
       return el !== req.token;
     });
     await req.user.save();
-    res.status(200).json({ status: 'success', message: 'Logged out successfully' });
+    res.status(200).json({ success: true, message: 'Logged out successfully' });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
   }
 };
 
@@ -58,9 +67,12 @@ export const logoutAll = async (req, res) => {
   try {
     req.user.tokens = [];
     await req.user.save();
-    res.status(200).json({ status: 'success', message: 'Logged out from all devices successfully' });
+    res.status(200).json({ success: true, message: 'Logged out from all devices successfully' });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
   }
 };
 
@@ -71,10 +83,13 @@ export const deleteAccount = async (req, res) => {
       return res.status(404).json({ error: 'Unable to find user' });
     }
     res.status(200).json({
-      status: 'success',
+      success: true,
       message: 'Account deleted successfully'
     });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
   }
 };

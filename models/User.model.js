@@ -92,8 +92,11 @@ userSchema.methods.generateToken = async function () {
 // hide privet data
 userSchema.methods.toJSON = function () {
   const user = this.toObject()
+
   delete user.password
   delete user.tokens
+  delete user.resetPasswordToken
+  delete user.resetPasswordExpire
 
   return user;
 }

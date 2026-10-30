@@ -1,31 +1,34 @@
-import jwt from "jsonwebtoken"
-import User from "../models/User.model.js"
+import jwt from 'jsonwebtoken';
+import User from '../models/User.model.js';
+
+const unauthorized = (res) => res.status(401).json({
+  error: { code: 'UNAUTHORIZED', message: 'Please authenticate' }
+});
 
 export const auth = async (req, res, next) => {
+  const match = /^Bearer\s+(\S+)$/i.exec(req.get('Authorization') || '');
+  if (!match) return unauthorized(res);
+
   try {
-    const token = req.header('Authorization').replace('Bearer ','')
-    const decode = jwt.verify(token, process.env.JWT_SECRET)
-    const user = await User.findOne(
-      {
-        _id: decode._id,
-        role: decode.role,
-        tokens: token
-      }
-    )
-    if (!user) {
-      throw new Error()
-    }
-    req.user = user
-    req.token = token
-    return next()
-  } catch (error) {
-    return res.status(401).send({error:'Please authenticate'})
+    const token = match[1];
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    const user = await User.findOne({ _id: decoded._id, role: decoded.role, tokens: token });
+    if (!user) return unauthorized(res);
+
+    req.user = user;
+    req.token = token;
+    return next();
+  } catch {
+    return unauthorized(res);
   }
-}
+};
 
 export const adminOnly = (req, res, next) => {
-  if (req.user && req.user.role === 'admin') {
-    return next();
+  if (!req.user) return unauthorized(res);
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({
+      error: { code: 'FORBIDDEN', message: 'Access denied. Admins only.' }
+    });
   }
-  return res.status(403).json({ error: 'Access denied. Admins only.' });
+  return next();
 };

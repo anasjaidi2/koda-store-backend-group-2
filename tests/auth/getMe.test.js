@@ -5,54 +5,52 @@ import app from '../../app.js';
 import mongoose from 'mongoose';
 import User from '../../models/User.model.js';
 
+const email = 'me_route_test@gmail.com';
+
 test.before(async () => {
-  if (mongoose.connection.readyState === 0) {
-    await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/kodaStore_test');
-  }
+  await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/kodaStore_test');
 });
 
 test.after(async () => {
-  await User.deleteMany({ email: 'me_route_test@gmail.com' });
-  await mongoose.connection.close();
+  await User.deleteMany({ email });
+  await mongoose.disconnect();
 });
 
-test('Auth Module Tests - GetMe', async () => {
+test('GET /auth/me returns only the signed-in user without private fields', async () => {
   const server = http.createServer(app).listen(0);
-  const port = server.address().port;
-  const baseUrl = `http://127.0.0.1:${port}/api/v1/auth`;
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
 
   try {
-    await User.deleteMany({ email: 'me_route_test@gmail.com' });
+    await User.deleteMany({ email });
     await User.create({
       username: 'Me Test User',
-      email: 'me_route_test@gmail.com',
+      email,
       password: 'Password123!',
-      role: 'customer'
+      role: 'customer',
+      resetPasswordToken: 'private-reset'
     });
 
     const loginRes = await fetch(`${baseUrl}/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'me_route_test@gmail.com', password: 'Password123!' })
+      body: JSON.stringify({ email, password: 'Password123!' })
     });
-    const token = (await loginRes.json()).token;
+    assert.equal(loginRes.status, 200);
+    const token = (await loginRes.json()).data.accessToken;
 
-    //* =======================================================
-    // with token
     const meRes = await fetch(`${baseUrl}/me`, {
-      method: 'GET',
-      headers: { 'Authorization': `Bearer ${token}` }
+      headers: { Authorization: `Bearer ${token}` }
     });
-    const meData = await meRes.json();
+    assert.equal(meRes.status, 200);
+    const meUser = (await meRes.json()).data.user;
+    assert.equal(meUser.email, email);
+    for (const field of ['password', 'tokens', 'resetPasswordToken', 'resetPasswordExpire']) {
+      assert.equal(Object.hasOwn(meUser, field), false);
+    }
 
-    assert.equal(meRes.status, 200, 'Should return status 200 with valid token');
-    assert.equal(meData.data.user.email, 'me_route_test@gmail.com');
-
-    // without token
-    const unauthRes = await fetch(`${baseUrl}/me`, { method: 'GET' });
-    assert.equal(unauthRes.status, 401, 'Should return 401 when no token provided');
-    //* =======================================================
-
+    const guestRes = await fetch(`${baseUrl}/me`);
+    assert.equal(guestRes.status, 401);
+    assert.equal((await guestRes.json()).error.code, 'UNAUTHORIZED');
   } finally {
     server.close();
   }

@@ -1,82 +1,60 @@
+import Joi from 'joi';
 import User from '../models/User.model.js';
 
-export const getMe = async (req, res) => {
-  try {
-    res.status(200).json({
-      success: true,
-      data: {
-        user: req.user
-      }
-    });
-  } catch (error) {
-    console.log("GET ME ERROR DETAILS: ", error);
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
-  }
+const loginSchema = Joi.object({
+  email: Joi.string().trim().lowercase().email().required(),
+  password: Joi.string().required()
+});
+
+export const getMe = (req, res) => {
+  res.status(200).json({ success: true, data: { user: req.user } });
 };
 
-export const login = async (req, res) => {
+export const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Please provide email and password' });
+    const { error, value } = loginSchema.validate(req.body);
+    if (error) {
+      return res.status(422).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Please provide a valid email and password' }
+      });
     }
 
-    const user = await User.findOne({ email }).select('+password');
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    const isMatch = await user.comparePassword(password);
-    if (!isMatch) {
-      return res.status(401).json({ error: 'Invalid email or password' });
+    const user = await User.findOne({ email: value.email }).select('+password');
+    if (!user || !(await user.comparePassword(value.password))) {
+      return res.status(401).json({
+        error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' }
+      });
     }
 
     const token = await user.generateToken();
-
-    res.status(200).json({
+    // Keep the legacy top-level token for existing callers while using the shared contract.
+    return res.status(200).json({
       success: true,
       token,
-      data: { user }
+      data: { user, accessToken: token }
     });
   } catch (error) {
-    console.log("LOGIN ERROR DETAILS: ", error);
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return next(error);
   }
 };
 
-export const logout = async (req, res) => {
+export const logout = async (req, res, next) => {
   try {
-    req.user.tokens = req.user.tokens.filter((el) => {
-      return el !== req.token;
-    });
+    req.user.tokens = req.user.tokens.filter((token) => token !== req.token);
     await req.user.save();
-    res.status(200).json({ success: true, message: 'Logged out successfully' });
+    return res.status(200).json({ success: true, message: 'Logged out successfully' });
   } catch (error) {
-    console.log("LOGOUT ERROR DETAILS: ", error);
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return next(error);
   }
 };
 
-export const logoutAll = async (req, res) => {
+export const logoutAll = async (req, res, next) => {
   try {
     req.user.tokens = [];
     await req.user.save();
-    res.status(200).json({ success: true, message: 'Logged out from all devices successfully' });
+    return res.status(200).json({ success: true, message: 'Logged out from all devices successfully' });
   } catch (error) {
-    console.log("LOGOUT ALL ERROR DETAILS: ", error);
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return next(error);
   }
 };
 

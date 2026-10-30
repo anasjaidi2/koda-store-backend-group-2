@@ -1,78 +1,65 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import jwt from 'jsonwebtoken';
 import app from '../../app.js';
 import mongoose from 'mongoose';
 import User from '../../models/User.model.js';
 
+const email = 'logout_route_test@gmail.com';
+
 test.before(async () => {
-  if (mongoose.connection.readyState === 0) {
-    await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/kodaStore_test');
-  }
+  await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/kodaStore_test');
 });
 
 test.after(async () => {
-  await User.deleteMany({ email: 'logout_route_test@gmail.com' });
-  await mongoose.connection.close();
+  await User.deleteMany({ email });
+  await mongoose.disconnect();
 });
 
-test('POST /api/v1/auth/logout & logoutAll - Route Test', async () => {
+test('logout revokes JWT and invalid/expired credentials return 401', async () => {
   const server = http.createServer(app).listen(0);
-  const port = server.address().port;
-  const baseUrl = `http://127.0.0.1:${port}/api/v1/auth`;
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
+  const withToken = (path, token, method = 'GET') => fetch(`${baseUrl}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  const login = async () => {
+    const res = await fetch(`${baseUrl}/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: 'Password123!' })
+    });
+    assert.equal(res.status, 200);
+    return (await res.json()).data.accessToken;
+  };
 
   try {
-    await User.deleteMany({ email: 'logout_route_test@gmail.com' });
-    await User.create({
-      username: 'Logout Test User',
-      email: 'logout_route_test@gmail.com',
-      password: 'Password123!',
-      role: 'customer'
+    await User.deleteMany({ email });
+    const user = await User.create({
+      username: 'Logout Test User', email, password: 'Password123!', role: 'customer'
     });
 
-    const loginRes = await fetch(`${baseUrl}/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'logout_route_test@gmail.com', password: 'Password123!' })
-    });
-    const token = (await loginRes.json()).token;
+    const token = await login();
+    assert.equal((await withToken('/me', token)).status, 200);
+    assert.equal((await withToken('/logout', token, 'POST')).status, 200);
+    assert.equal((await withToken('/me', token)).status, 401, 'logged-out JWT must be revoked');
 
-    //* =======================================================
-    // *Logout
-    // with token
-    const logoutRes = await fetch(`${baseUrl}/logout`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}` }
-    });
-    const logoutData = await logoutRes.json();
+    const token2 = await login();
+    const token3 = await login();
+    assert.equal((await withToken('/logoutAll', token2, 'POST')).status, 200);
+    assert.equal((await withToken('/me', token2)).status, 401);
+    assert.equal((await withToken('/me', token3)).status, 401);
 
-    assert.equal(logoutRes.status, 200, 'Logout should return 200');
-    assert.equal(logoutData.success, true);
-
-    // without token
-    const unauthLogoutRes = await fetch(`${baseUrl}/logout`, { method: 'POST' });
-    assert.equal(unauthLogoutRes.status, 401, 'Should reject logout without token');
-
-    //* =======================================================
-    //* LogoutAll
-    const loginRes2 = await fetch(`${baseUrl}/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'logout_route_test@gmail.com', password: 'Password123!' })
-    });
-    const token2 = (await loginRes2.json()).token;
-
-    // with token
-    const logoutAllRes = await fetch(`${baseUrl}/logoutAll`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${token2}` }
-    });
-    assert.equal(logoutAllRes.status, 200, 'LogoutAll should return 200');
-    // without token
-    const unauthLogoutAllRes = await fetch(`${baseUrl}/logoutAll`, { method: 'POST' });
-    assert.equal(unauthLogoutAllRes.status, 401, 'Should reject logoutAll without token');
-    //* =======================================================
-
+    assert.equal((await fetch(`${baseUrl}/logout`, { method: 'POST' })).status, 401);
+    assert.equal((await withToken('/me', 'not-a-jwt')).status, 401);
+    assert.equal((await withToken('/me', jwt.sign(
+      { _id: String(user._id), role: 'customer' },
+      process.env.JWT_SECRET, { expiresIn: -1 }
+    ))).status, 401);
+    assert.equal((await fetch(`${baseUrl}/me`, {
+      headers: { Authorization: 'Basic abc' }
+    })).status, 401);
   } finally {
     server.close();
   }

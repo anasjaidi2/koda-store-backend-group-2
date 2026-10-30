@@ -9,6 +9,7 @@ export const getMe = async (req, res) => {
       }
     });
   } catch (error) {
+    console.log("GET ME ERROR DETAILS: ", error);
     res.status(500).json({
       success: false,
       message: error.message
@@ -41,6 +42,7 @@ export const login = async (req, res) => {
       data: { user }
     });
   } catch (error) {
+    console.log("LOGIN ERROR DETAILS: ", error);
     res.status(500).json({
       success: false,
       message: error.message
@@ -56,6 +58,7 @@ export const logout = async (req, res) => {
     await req.user.save();
     res.status(200).json({ success: true, message: 'Logged out successfully' });
   } catch (error) {
+    console.log("LOGOUT ERROR DETAILS: ", error);
     res.status(500).json({
       success: false,
       message: error.message
@@ -69,6 +72,7 @@ export const logoutAll = async (req, res) => {
     await req.user.save();
     res.status(200).json({ success: true, message: 'Logged out from all devices successfully' });
   } catch (error) {
+    console.log("LOGOUT ALL ERROR DETAILS: ", error);
     res.status(500).json({
       success: false,
       message: error.message
@@ -87,6 +91,7 @@ export const deleteAccount = async (req, res) => {
       message: 'Account deleted successfully'
     });
   } catch (error) {
+    console.log("DELETE ACCOUNT ERROR DETAILS: ", error);
     res.status(500).json({
       success: false,
       message: error.message

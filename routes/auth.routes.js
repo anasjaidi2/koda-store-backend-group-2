@@ -10,7 +10,6 @@ router.get('/me', auth, getMe);
 
 
 // Additional
-router.post('/loginAdmin', adminOnly, login);
 router.post('/logoutAll', auth, logoutAll);
 router.post('/deleteAccount', auth, deleteAccount);
 

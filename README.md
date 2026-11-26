@@ -48,6 +48,8 @@ Each member works on their own branch and opens a PR into `test`; stable reviewe
 
 ## Documentation
 
+- [Current team, task ownership and restart priorities](docs/TEAM.md)
+
 - [Architecture](docs/ARCHITECTURE.md)
 - [Technical decisions](docs/DECISIONS.md)
 - [Shared API contract](docs/API_CONTRACT_DRAFT.md)

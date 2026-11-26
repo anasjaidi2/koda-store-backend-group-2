@@ -55,11 +55,13 @@ Example bad credentials (`401`):
 | Data or feature | Owner (Issue) | Important coordination |
 |---|---|---|
 | User and OTP models | Anmar (#9) | Youssef (#10–#12), Aya (#13) |
-| Product model | Amr (#14) | Zainab (#16 embedded reviews), Aya (#17), Mai (#18), Habiba (#21) |
-| Cart model / CRUD | Mai (#20) | Habiba (#21 stock, #22 pricing) |
-| Wishlist model | Mai (#23) | Habiba (#24 admin reads) |
+| Product model | Amr (#14) | Zainab (#16 embedded reviews), Aya (#17/#18), Habiba (#20/#21) |
+| Cart model / CRUD | Habiba (#20) | Shared with her #21 stock and #22 pricing; Anmar (#25 checkout) |
+| Wishlist model | Anas / Lead (#23) | Habiba (#24 admin reads) |
 | Order model / checkout | Anmar (#25) | Aya (#26), Stripe (#27), Habiba (#21/#22), Youssef (#28) |
 | Admin orders and analytics | Zainab (#31/#33), Lead (#32) | Order and User owners |
+
+Current team assignments and the 26 November ownership transfer are recorded in [TEAM.md](TEAM.md). Aya owns media (#18); Anas coordinates purchase-flow checks (#29).
 
 Reviews are **embedded in Product**, not a standalone Review collection. Inventory, coupon/pricing and payment do **not** require separate database collections merely because there are separate Issues. Wishlist has one canonical collection; do not duplicate independently updated product lists in User.
 

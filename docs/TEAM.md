@@ -14,7 +14,7 @@ Updated: 26 November 2026 (Asia/Gaza). The team lead confirmed that leave ended 
 | Habiba | habibaosama567 | #20 Cart; #21 stock; #22 pricing/coupons; #24 admin carts/wishlists |
 | Zainab | Zinabyu | #16 reviews; #30 admin users; #31 admin orders; #33 analytics |
 
-WP1-WP5 coordination owners remain unchanged. GitHub Issue assignees are the live assignment source. The map lists assigned scope, not a requirement to work on every Issue simultaneously. No availability or final deadline has yet been confirmed for the restart.
+WP1-WP5 coordination owners remain unchanged. GitHub Issue assignees are the live assignment source. The map lists assigned scope, not a requirement to work on every Issue simultaneously. The lead confirmed approximately **three weeks remain** as of 26 November 2026. Use roughly 17 December as a planning horizon, not a confirmed official due date. Individual availability still needs confirmation.
 
 ## Ownership transfer
 
@@ -41,3 +41,15 @@ Keep the `mai` branch and contribution history. At review time it had no commits
 - Read [DECISIONS.md](DECISIONS.md) before shared business-logic changes: Cart reserves stock, checkout does not deduct twice, cancellation restores once, and shared pricing uses EGP.
 - Confirm setup and MongoDB Atlas readiness separately from the health endpoint. Existing CI MongoDB tests do not prove Atlas or external-service configuration.
 - Historical UI reports and older spreadsheet plans do not override the training requirements, shared decisions or current Issue assignees.
+
+## Three-week delivery plan
+
+These are working targets based on the lead-confirmed remaining time; confirm the official submission date separately.
+
+| Window | Integration target | Exit evidence |
+|---|---|---|
+| 26 November - 2 December | Shared schemas, registration/OTP, Product reads and core CRUD/media, Cart/stock/pricing, cash Order and cancellation | Connected cash-purchase demo with focused stock/ownership/rollback checks; report blockers promptly rather than deferring integration |
+| 3 - 9 December | Stripe test/webhook, transactional emails, profile/recovery/Wishlist, admin User/Order operations and analytics | Remaining training features available for integration; critical permission/payment/stock checks passing |
+| 10 - 16 December | Feature freeze, end-to-end checks, error fixes, deploy/setup verification, short API notes and final demo | Passing applicable CI, tested deployment, reproducible setup, no critical purchase/auth blockers, known limitations recorded |
+
+If the first cash-flow target is at risk, the lead pairs feature owners and reviews blockers immediately. Preserve the required training scope; defer optional UI-only extensions and enhancements. Aim to have the submission package ready by 16 December, leaving approximately one day before the estimated horizon.

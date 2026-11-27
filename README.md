@@ -49,6 +49,7 @@ Each member works on their own branch and opens a PR into `test`; stable reviewe
 ## Documentation
 
 - [Current team, task ownership and restart priorities](docs/TEAM.md)
+- [Task targets and readiness before 15 December](docs/DELIVERY_PLAN.md)
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Technical decisions](docs/DECISIONS.md)

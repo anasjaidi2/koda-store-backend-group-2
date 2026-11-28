@@ -1,6 +1,6 @@
 # Team responsibilities
 
-Updated: 27 November 2026 (Asia/Gaza). Leave ended on 24 November. **Mai Fekry (White-BlueRose) is continuing with the team**, with exams through Sunday 29 November. This corrects the previous withdrawal assumption. No work is expected from her before the exams finish.
+Updated: 28 November 2026 (Asia/Gaza). Leave ended on 24 November. **Mai Fekry (White-BlueRose) is continuing with the team**, with exams through Sunday 29 November. This corrects the previous withdrawal assumption. No work is expected from her before the exams finish.
 
 ## Current delivery owners
 
@@ -15,7 +15,7 @@ Updated: 27 November 2026 (Asia/Gaza). Leave ended on 24 November. **Mai Fekry (
 | Habiba | habibaosama567 | #20 Cart; #21 stock; #22 pricing/coupons; #24 admin Cart/Wishlist |
 | Zainab | Zinabyu | #16 reviews; #30 admin Users; #31 admin Orders; #33 analytics |
 
-Mai has been invited back. Invitation acceptance is still pending at this update; Anas temporarily holds the Issue assignee slot until GitHub allows assigning Mai. The agreed delivery owner is Mai, with lead support. Do not treat invitation creation as accepted access.
+Mai accepted the repository invitation by the 28 November check and now has write access. Wishlist #23 is assigned to White-BlueRose. Anas supports kickoff; the exam accommodation and 3 December target remain unchanged.
 
 WP1-WP5 coordination owners remain unchanged. Keep previous contributions, branches and attendance records. A changed assignment is not a performance assessment or evidence of a missed commitment.
 

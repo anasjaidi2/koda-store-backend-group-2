@@ -48,8 +48,82 @@ const login = async (req, res, next) => {
             }
         });
     } catch (error) {
-        next(error);
+        return next(error);
     }
 };
 
-module.exports = { login };
+const getMe = (req, res) => {
+    const user = req.user;
+
+    return res.status(200).json({
+        success: true,
+        data: {
+            user: {
+                id: user._id,
+                username: user.username,
+                email: user.email,
+                role: user.role,
+                phone: user.phone || null,
+                avatar: user.avatar || null
+            }
+        }
+    });
+};
+
+const logout = async (req, res, next) => {
+    try {
+        req.user.tokens = req.user.tokens.filter(
+            token => token !== req.token
+        );
+
+        await req.user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: 'Logged out successfully'
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const logoutAll = async (req, res, next) => {
+    try {
+        req.user.tokens = [];
+        await req.user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: 'Logged out from all devices successfully'
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+const deleteAccount = async (req, res, next) => {
+    try {
+        const user = await User.findByIdAndDelete(req.user._id);
+
+        if (!user) {
+            return res.status(404).json({
+                error: 'Unable to find user'
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Account deleted successfully'
+        });
+    } catch (error) {
+        return next(error);
+    }
+};
+
+module.exports = {
+    login,
+    getMe,
+    logout,
+    logoutAll,
+    deleteAccount
+};

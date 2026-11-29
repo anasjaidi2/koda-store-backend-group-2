@@ -1,7 +1,7 @@
-require('dotenv').config();
-const mongoose = require('mongoose');
-const app = require('./app');
-const connectDB = require('./DB/connection');
+import 'dotenv/config';
+import mongoose from 'mongoose';
+import app from './app.js';
+import connectDB from './DB/connection.js';
 
 const PORT = Number(process.env.PORT) || 5000;
 async function start() {

@@ -1,32 +1,41 @@
-# Backend architecture
+# Backend Architecture
 
-The backend is one Node.js / Express.js REST API with MongoDB/Mongoose, organized into MVC modules.
+One Node.js / Express REST API with MongoDB/Mongoose, using simple MVC-style modules.
+
+**Module system:** Native ES Modules (`"type": "module"`). Use `import` and `export` in JavaScript files; relative imports must include `.js` (for example, `import app from './app.js'`). Do not introduce `require()` or `module.exports` in new application code.
 
 ```text
-index.js              server entry
-app.js                Express app and global middleware
-DB/                   MongoDB connection
-config/               external service configuration
-models/               Mongoose schemas
-controllers/          request handlers and business logic
-routes/               Express routers
-middleware/           authentication, authorization, validation and errors
-validation/           Joi schemas
-utils/                shared pricing, mail and image helpers
-tests/                automated tests
-docs/                 technical API and data model documentation
+index.js       server entry
+app.js         Express application and middleware
+DB/            MongoDB connection
+config/        external service setup (as needed)
+models/        Mongoose schemas
+controllers/   route handlers and application logic
+routes/        Express routers
+middleware/    auth, validation and errors
+validation/    Joi rules
+utils/         shared helpers (as needed)
+tests/         focused automated tests
+docs/          agreed contracts and instructions
 ```
 
-## Modules
+Folders may be populated incrementally. Do not create empty layers or microservices only to match a diagram.
 
-- **Identity:** users, OTP verification, JWT/session rules, roles and profile/address access.
-- **Catalog:** products, category, search, reviews, images and product administration.
-- **Cart and inventory:** owned carts, wishlist, coupons, stock checks and pricing totals.
-- **Orders and payments:** checkout, immutable snapshots, cancellation, payment events and notifications.
-- **Administration and analytics:** authorized user/order views, status changes and aggregate reporting.
+## Work Packages
 
-Define one authoritative implementation for pricing and stock mutation. Admin endpoints must call the same underlying domain services as storefront endpoints; do not maintain duplicate sources of truth. Order items and shipping addresses must preserve historical snapshots.
+- **WP1:** User/OTP, login, JWT/admin authorization, registration, password recovery, profile and addresses.
+- **WP2:** Product catalog, embedded reviews, admin Product CRUD and Cloudinary images.
+- **WP3:** Cart, inventory, pricing/coupons, canonical Wishlist, admin Cart/Wishlist reads.
+- **WP4:** Order/checkout, cancellation, Stripe test payments, email notifications and purchase-flow checks.
+- **WP5:** Admin User/Order management, status updates, analytics and practical integration checks.
 
-## Requirements references
+## Shared implementation rules
 
-The four files in [docs/reference](reference/) describe the reference storefront and admin interfaces, proposed endpoints and logical data structures. They are technical **drafts based on UI inspection**, not verified documentation of the existing server. Any discrepancies with training instructions are tracked in [technical decisions](DECISIONS.md).
+- Keep one source of truth for Products, pricing, Cart stock updates, Order snapshots and Wishlist.
+- Cart add reserves stock; checkout must **not** deduct it again; cancellation restores it once.
+- Product reviews are embedded in Product; Wishlist uses one separate canonical model.
+- Historical Orders retain purchased-item and shipping-address snapshots.
+- JWT and role/ownership checks protect privileged routes.
+- Keep integrations within the official training scope; no extra architecture approval chain.
+
+For exact shared behavior see [DECISIONS.md](DECISIONS.md). For routes see [API_CONTRACT_DRAFT.md](API_CONTRACT_DRAFT.md). Older UI analysis is [archived reference material](reference/README.md), **not a specification**.

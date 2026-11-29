@@ -6,18 +6,17 @@ import Category from '../models/Category.js';
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // الترتيب الثابت (deterministic): دايماً بنضيف _id في الآخر.
-// من غيره، المنتجات اللي ليها نفس السعر مثلاً ترتيبها مش مضمون،
-// وممكن منتج يظهر في صفحتين مختلفتين أو يختفي بين الصفحات.
+// ملحوظة: الترتيب بالسعر حالياً على price (السعر الأصلي)، مش على السعر بعد الخصم.
 const SORTS = {
   newest:      { createdAt: -1, _id: -1 },
   price_asc:   { price: 1, _id: 1 },
   price_desc:  { price: -1, _id: -1 },
   name_asc:    { name: 1, _id: 1 },
-  rating_desc: { ratingAvg: -1, ratingCount: -1, _id: 1 },
+  rating_desc: { averageRating: -1, numReviews: -1, _id: 1 },
 };
 
 // الشكل اللي العميل بيشوفه. بنختار الحقول بإيدينا بدل ما نرجّع الـ document الخام
-// (عشان منكشفش حقول داخلية زي createdBy و __v).
+// (عشان منكشفش حقول داخلية زي createdBy و __v، ولا مصفوفة reviews كاملة).
 const toPublic = (p) => ({
   id: p._id,
   name: p.name,
@@ -27,15 +26,23 @@ const toPublic = (p) => ({
   images: p.images,
   brand: p.brand,
   category: p.category && { name: p.category.name, slug: p.category.slug },
+
+  // الأسعار
   price: p.price,
-  originalPrice: p.originalPrice,
+  discountPrice: p.discountPrice ?? null,
+  finalPrice: p.discountPrice ?? p.price,
   // نسبة الخصم محسوبة (مش متخزنة) عشان متحصلش تناقض بين الأرقام
   discountPercent:
-    p.originalPrice > p.price ? Math.round((1 - p.price / p.originalPrice) * 100) : 0,
+    p.discountPrice != null && p.discountPrice < p.price
+      ? Math.round((1 - p.discountPrice / p.price) * 100)
+      : 0,
+
   stock: p.stock,
   inStock: p.stock > 0,
-  rating: { average: p.ratingAvg ?? 0, count: p.ratingCount ?? 0 },
-  isFeatured: !!p.isFeatured,
+
+  // التقييم: القيم دي بتتحسب في الموديل من مصفوفة reviews
+  rating: { average: p.averageRating ?? 0, count: p.numReviews ?? 0 },
+  featured: !!p.featured,
 });
 
 // GET /api/products
@@ -49,7 +56,7 @@ export const listProducts = async (req, res, next) => {
     const filter = { isActive: true };
 
     if (q) {
-      const rx = new RegExp(escapeRegex(q), 'i');   // 'i' = من غير حساسية لحالة الحروف
+      const rx = new RegExp(escapeRegex(q), 'i');
       filter.$or = [{ name: rx }, { brand: rx }, { description: rx }];
     }
 
@@ -68,9 +75,10 @@ export const listProducts = async (req, res, next) => {
     }
 
     if (brand) filter.brand = new RegExp(`^${escapeRegex(brand)}$`, 'i');
-    if (featured !== undefined) filter.isFeatured = featured;
+    if (featured !== undefined) filter.featured = featured;
     if (inStock === true) filter.stock = { $gt: 0 };
 
+    // ملحوظة: فلتر السعر حالياً على price (السعر الأصلي)، مش على السعر بعد الخصم
     if (minPrice !== undefined || maxPrice !== undefined) {
       filter.price = {};
       if (minPrice !== undefined) filter.price.$gte = minPrice;
@@ -78,9 +86,10 @@ export const listProducts = async (req, res, next) => {
     }
 
     // Promise.all: بينفذ الاتنين في نفس الوقت (المنتجات + العدد الكلي بنفس الفلاتر)
-    // .lean() بيرجّع objects عادية بدل Mongoose documents (أسرع، وإحنا بنقرا بس)
+    // .select('-reviews'): بنستبعد مصفوفة التقييمات لأنها ممكن تكبر ومش بنعرضها في القائمة
     const [items, total] = await Promise.all([
       Product.find(filter)
+        .select('-reviews')
         .populate('category', 'name slug')
         .sort(SORTS[sort])
         .skip((page - 1) * limit)   // الـ paging: نتخطى الصفحات اللي قبلها
@@ -101,6 +110,7 @@ export const listProducts = async (req, res, next) => {
 export const getProduct = async (req, res, next) => {
   try {
     const product = await Product.findOne({ slug: req.valid.params.slug, isActive: true })
+      .select('-reviews')
       .populate('category', 'name slug')
       .lean();
 
@@ -119,11 +129,12 @@ export const getRelated = async (req, res, next) => {
 
     const related = await Product.find({
       isActive: true,
-      _id: { $ne: product._id },   // مش المنتج نفسه
+      _id: { $ne: product._id },
       category: product.category,
     })
+      .select('-reviews')
       .populate('category', 'name slug')
-      .sort({ ratingAvg: -1, _id: 1 })
+      .sort({ averageRating: -1, _id: 1 })
       .limit(8)
       .lean();
 

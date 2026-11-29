@@ -1,7 +1,7 @@
 import mongoose from "mongoose"
 const CartItemSchema = mongoose.Schema({
     product: {
-        type: mongoose.schema.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         ref: "Product",
         required: true
     },
@@ -34,7 +34,7 @@ const CartItemSchema = mongoose.Schema({
 
 const cartSchema = new mongoose.Schema({
     user: {
-        type: mongoose.schema.Types.ObjectId,
+        type: mongoose.Schema.Types.ObjectId,
         required: true,
         unique: true,
         ref: "User"

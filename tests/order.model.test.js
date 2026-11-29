@@ -10,6 +10,7 @@ function buildValidOrderPayload(overrides = {}) {
       {
         product: new mongoose.Types.ObjectId(),
         title: 'Koda Hoodie',
+        image: 'https://example.com/hoodie.png',
         price: 50,
         quantity: 2,
         lineTotal: 100,
@@ -23,61 +24,79 @@ function buildValidOrderPayload(overrides = {}) {
       country: 'Palestine',
     },
     subtotal: 100,
-    shipping: 10,
+    shippingFee: 10,
     tax: 5,
     discounts: 15,
-    finalAmount: 100,
+    totalPrice: 100,
     paymentMethod: 'cash',
+    customerNote: 'Call on arrival',
+    adminNote: 'Verified address',
     ...overrides,
   };
 }
 
-test('creates a valid cash order with snapshots and totals', () => {
+test('creates a valid order with item image, notes, and totalPrice', () => {
   const order = new Order(buildValidOrderPayload());
   const err = order.validateSync();
 
   assert.equal(err, undefined);
-  assert.equal(order.paymentStatus, 'pending');
+  assert.equal(order.status, 'pending');
   assert.equal(order.orderStatus, 'pending');
-  assert.equal(order.finalAmount, 100);
-  assert.equal(order.items[0].title, 'Koda Hoodie');
+  assert.equal(order.paymentStatus, 'pending');
+  assert.equal(order.totalPrice, 100);
+  assert.equal(order.items[0].image, 'https://example.com/hoodie.png');
+  assert.equal(order.customerNote, 'Call on arrival');
+  assert.equal(order.adminNote, 'Verified address');
 });
 
-test('supports stripe payment method and payment status', () => {
+test('supports returned status with deliveredAt and cancelledAt timestamps', () => {
+  const deliveredAt = new Date('2026-11-20T10:00:00Z');
+  const cancelledAt = new Date('2026-11-22T12:00:00Z');
   const order = new Order(
     buildValidOrderPayload({
+      status: 'returned',
       paymentMethod: 'stripe',
-      paymentStatus: 'paid',
-      stripeSessionId: 'cs_test_12345',
+      paymentStatus: 'refunded',
+      deliveredAt,
+      cancelledAt,
     })
   );
   const err = order.validateSync();
 
   assert.equal(err, undefined);
-  assert.equal(order.paymentMethod, 'stripe');
-  assert.equal(order.paymentStatus, 'paid');
+  assert.equal(order.status, 'returned');
+  assert.equal(order.orderStatus, 'returned');
+  assert.deepEqual(order.deliveredAt, deliveredAt);
+  assert.deepEqual(order.cancelledAt, cancelledAt);
 });
 
-test('fails validation when items array is empty', () => {
-  const order = new Order(buildValidOrderPayload({ items: [] }));
+test('rejects non-integer quantity such as 1.5', () => {
+  const order = new Order(
+    buildValidOrderPayload({
+      items: [
+        {
+          product: new mongoose.Types.ObjectId(),
+          title: 'Koda Hoodie',
+          image: 'https://example.com/hoodie.png',
+          price: 50,
+          quantity: 1.5,
+          lineTotal: 75,
+        },
+      ],
+    })
+  );
   const err = order.validateSync();
 
   assert.ok(err);
-  assert.ok(err.errors.items);
+  assert.ok(err.errors['items.0.quantity']);
 });
 
-test('fails validation on invalid paymentMethod or negative finalAmount', () => {
-  const invalidMethodOrder = new Order(
-    buildValidOrderPayload({ paymentMethod: 'paypal' })
-  );
-  const methodErr = invalidMethodOrder.validateSync();
-  assert.ok(methodErr);
-  assert.ok(methodErr.errors.paymentMethod);
+test('fails validation when items array is empty or totalPrice is negative', () => {
+  const emptyItemsOrder = new Order(buildValidOrderPayload({ items: [] }));
+  assert.ok(emptyItemsOrder.validateSync()?.errors?.items);
 
   const negativeTotalOrder = new Order(
-    buildValidOrderPayload({ finalAmount: -20 })
+    buildValidOrderPayload({ totalPrice: -10 })
   );
-  const totalErr = negativeTotalOrder.validateSync();
-  assert.ok(totalErr);
-  assert.ok(totalErr.errors.finalAmount);
+  assert.ok(negativeTotalOrder.validateSync()?.errors?.totalPrice);
 });

@@ -12,6 +12,11 @@ const orderItemSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    image: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     price: {
       type: Number,
       required: true,
@@ -21,6 +26,10 @@ const orderItemSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 1,
+      validate: {
+        validator: (value) => Number.isInteger(value),
+        message: 'Quantity must be an integer',
+      },
     },
     lineTotal: {
       type: Number,
@@ -42,6 +51,16 @@ const shippingAddressSchema = new mongoose.Schema(
   },
   { _id: false }
 );
+
+const ORDER_STATUS_ENUM = [
+  'pending',
+  'confirmed',
+  'processing',
+  'shipped',
+  'delivered',
+  'cancelled',
+  'returned',
+];
 
 const orderSchema = new mongoose.Schema(
   {
@@ -67,7 +86,7 @@ const orderSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
-    shipping: {
+    shippingFee: {
       type: Number,
       required: true,
       min: 0,
@@ -85,9 +104,13 @@ const orderSchema = new mongoose.Schema(
       min: 0,
       default: 0,
     },
-    finalAmount: {
+    totalPrice: {
       type: Number,
       required: true,
+      min: 0,
+    },
+    finalAmount: {
+      type: Number,
       min: 0,
     },
     paymentMethod: {
@@ -100,17 +123,31 @@ const orderSchema = new mongoose.Schema(
       enum: ['pending', 'paid', 'failed', 'refunded'],
       default: 'pending',
     },
+    status: {
+      type: String,
+      enum: ORDER_STATUS_ENUM,
+      default: 'pending',
+    },
     orderStatus: {
       type: String,
-      enum: [
-        'pending',
-        'confirmed',
-        'processing',
-        'shipped',
-        'delivered',
-        'cancelled',
-      ],
+      enum: ORDER_STATUS_ENUM,
       default: 'pending',
+    },
+    customerNote: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    adminNote: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    deliveredAt: {
+      type: Date,
+    },
+    cancelledAt: {
+      type: Date,
     },
     stripeSessionId: {
       type: String,
@@ -129,19 +166,37 @@ const orderSchema = new mongoose.Schema(
   }
 );
 
-orderSchema.pre('validate', function validateTotals(next) {
-  if (this.finalAmount === undefined || this.finalAmount === null) {
-    const calculated =
-      Number(this.subtotal || 0) +
-      Number(this.shipping || 0) +
-      Number(this.tax || 0) -
-      Number(this.discounts || 0);
+orderSchema.pre('validate', function syncOrderFields(next) {
+  const activeStatus = this.status || this.orderStatus || 'pending';
+  this.status = activeStatus;
+  this.orderStatus = activeStatus;
 
-    this.finalAmount = Math.max(0, Number(calculated.toFixed(2)));
+  const calculatedTotal = Math.max(
+    0,
+    Number(
+      (
+        Number(this.subtotal || 0) +
+        Number(this.shippingFee || 0) +
+        Number(this.tax || 0) -
+        Number(this.discounts || 0)
+      ).toFixed(2)
+    )
+  );
+
+  if (this.totalPrice === undefined || this.totalPrice === null) {
+    this.totalPrice =
+      this.finalAmount !== undefined && this.finalAmount !== null
+        ? this.finalAmount
+        : calculatedTotal;
   }
+
+  if (this.finalAmount === undefined || this.finalAmount === null) {
+    this.finalAmount = this.totalPrice;
+  }
+
   next();
 });
 
-const Order = mongoose.model('Order', orderSchema);
+const Order = mongoose.models.Order || mongoose.model('Order', orderSchema);
 
 export default Order;

@@ -1,24 +1,30 @@
 import { describe, test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
 import Product from '../models/Product.js';
 import Category from '../models/Category.js';
 
 const userId = '000000000000000000000001';
-let mongo, cat, base;
+const dbName = `koda_product_test_${randomUUID()}`;
+let cat, base;
 
-// داتابيز MongoDB وهمية في الذاكرة: الـ tests متلمسش أي بيانات حقيقية
+// Use a fresh database for this suite, separate from the other integration tests.
 before(async () => {
-  mongo = await MongoMemoryServer.create();
-  await mongoose.connect(mongo.getUri());
+  const uri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017';
+  await mongoose.connect(uri, { dbName, serverSelectionTimeoutMS: 5000 });
   await Category.init();
   await Product.init();   // بيبني الـ unique indexes والـ text index قبل الاختبارات
 });
 
 after(async () => {
-  await mongoose.disconnect();
-  if (mongo) await mongo.stop();
+  try {
+    if (mongoose.connection.readyState === 1 && mongoose.connection.name === dbName) {
+      await mongoose.connection.dropDatabase();
+    }
+  } finally {
+    await mongoose.disconnect();
+  }
 });
 
 // قبل كل test: نمسح كل حاجة، فكل test مستقل عن اللي قبله

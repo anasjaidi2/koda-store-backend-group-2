@@ -27,7 +27,8 @@ test('POST /api/v1/auth/deleteAccount - Route Test', async () => {
       username: 'Delete Route User',
       email: 'delete_route_test@gmail.com',
       password: 'Password123!',
-      role: 'customer'
+      role: 'customer',
+      isVerified: true
     });
 
     const loginRes = await fetch(`${baseUrl}/login`, {

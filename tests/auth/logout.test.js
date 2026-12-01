@@ -37,7 +37,11 @@ test('logout revokes JWT and invalid/expired credentials return 401', async () =
   try {
     await User.deleteMany({ email });
     const user = await User.create({
-      username: 'Logout Test User', email, password: 'Password123!', role: 'customer'
+      username: 'Logout Test User',
+      email,
+      password: 'Password123!',
+      role: 'customer',
+      isVerified: true
     });
 
     const token = await login();

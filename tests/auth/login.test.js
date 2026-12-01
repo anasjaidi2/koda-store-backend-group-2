@@ -33,6 +33,7 @@ test('shared Login works for customer/admin, rejects bad credentials and hides s
       email: emails[0],
       password: 'Password123!',
       role: 'customer',
+      isVerified: true,
       resetPasswordToken: 'secret-reset-token',
       resetPasswordExpire: new Date(Date.now() + 60000)
     });
@@ -40,7 +41,8 @@ test('shared Login works for customer/admin, rejects bad credentials and hides s
       username: 'Admin Login Test',
       email: emails[1],
       password: 'Password123!',
-      role: 'admin'
+      role: 'admin',
+      isVerified: true
     });
 
     const res = await login('LOGIN_ROUTE_TEST@GMAIL.COM', 'Password123!');

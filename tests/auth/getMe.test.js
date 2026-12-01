@@ -27,6 +27,7 @@ test('GET /auth/me returns only the signed-in user without private fields', asyn
       email,
       password: 'Password123!',
       role: 'customer',
+      isVerified: true,
       resetPasswordToken: 'private-reset'
     });
 

@@ -23,6 +23,10 @@ const otpSchema = new mongoose.Schema({
         default: 0,
         max: 5
     },
+    userData : {
+      type: Object,
+      default: null
+    },
     expiresAt: {
         type: Date,
         required: true,

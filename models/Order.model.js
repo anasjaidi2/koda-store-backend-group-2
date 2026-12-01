@@ -109,10 +109,6 @@ const orderSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
-    finalAmount: {
-      type: Number,
-      min: 0,
-    },
     paymentMethod: {
       type: String,
       enum: ['cash', 'stripe'],
@@ -124,11 +120,6 @@ const orderSchema = new mongoose.Schema(
       default: 'pending',
     },
     status: {
-      type: String,
-      enum: ORDER_STATUS_ENUM,
-      default: 'pending',
-    },
-    orderStatus: {
       type: String,
       enum: ORDER_STATUS_ENUM,
       default: 'pending',
@@ -166,34 +157,16 @@ const orderSchema = new mongoose.Schema(
   }
 );
 
-orderSchema.pre('validate', function syncOrderFields(next) {
-  const activeStatus = this.status || this.orderStatus || 'pending';
-  this.status = activeStatus;
-  this.orderStatus = activeStatus;
-
-  const calculatedTotal = Math.max(
-    0,
-    Number(
-      (
-        Number(this.subtotal || 0) +
-        Number(this.shippingFee || 0) +
-        Number(this.tax || 0) -
-        Number(this.discounts || 0)
-      ).toFixed(2)
-    )
-  );
-
+orderSchema.pre('validate', function syncTotalPrice(next) {
   if (this.totalPrice === undefined || this.totalPrice === null) {
-    this.totalPrice =
-      this.finalAmount !== undefined && this.finalAmount !== null
-        ? this.finalAmount
-        : calculatedTotal;
-  }
+    const calculatedTotal =
+      Number(this.subtotal || 0) +
+      Number(this.shippingFee || 0) +
+      Number(this.tax || 0) -
+      Number(this.discounts || 0);
 
-  if (this.finalAmount === undefined || this.finalAmount === null) {
-    this.finalAmount = this.totalPrice;
+    this.totalPrice = Math.max(0, Number(calculatedTotal.toFixed(2)));
   }
-
   next();
 });
 

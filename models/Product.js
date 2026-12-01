@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { makeSlug } from '../utils/slug.js';
+import { getFinalPrice } from '../utils/pricing.js';
 import Category from './Category.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -88,6 +89,16 @@ productSchema.index({ isActive: 1, featured: 1, createdAt: -1 });
 productSchema.index({ brand: 1 });    
 productSchema.index({ tags: 1 }); 
 
+// ---------- الـ Index للبحث النصّي (text search) ----------
+productSchema.index(
+  { name: 'text', brand: 'text', tags: 'text', shortDescription: 'text', description: 'text' },
+  {
+    name: 'product_text_search',
+    weights: { name: 10, brand: 5, tags: 5, shortDescription: 2, description: 1 },
+    default_language: 'none',
+  }
+);
+
 
 productSchema.methods.calcAverageRating = function () {
   const count = this.reviews.length;
@@ -96,6 +107,10 @@ productSchema.methods.calcAverageRating = function () {
   this.averageRating = count === 0 ? 0 : Math.round((sum / count) * 10) / 10;
   return this.averageRating;
 };
+
+productSchema.virtual('finalPrice').get(function () {
+  return getFinalPrice(this);
+});
 
 productSchema.pre('validate', async function () {
   // 1) نعيد حساب التقييم عند الإنشاء أو لما reviews تتغيّر (إضافة / مسح / تعديل)

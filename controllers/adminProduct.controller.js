@@ -1,4 +1,5 @@
 import Product from '../models/Product.js';
+import { getFinalPrice } from '../utils/pricing.js';
 
 // بتحوّل الرموز الخاصة في الـ regex لنص عادي (حماية من regex injection)
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -28,7 +29,8 @@ const toAdminRow = (p) => ({
   category: p.category && { id: p.category._id, name: p.category.name },
   subcategory: p.subcategory && { id: p.subcategory._id, name: p.subcategory.name },
   price: p.price,                     
-  discountPrice: p.discountPrice ?? null, 
+  discountPrice: p.discountPrice ?? null,  // القيمة المخزّنة زي ما هي
+  finalPrice: getFinalPrice(p),            // السعر الفعلي 
   stock: p.stock,
   stockStatus: stockStatus(p.stock),
   featured: p.featured,

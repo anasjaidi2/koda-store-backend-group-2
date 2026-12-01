@@ -1,12 +1,12 @@
 import Product from '../models/Product.js';
 import Category from '../models/Category.js';
+import { hasDiscount, getFinalPrice, getDiscountPercent } from '../utils/pricing.js';
 
 // بتحوّل الرموز الخاصة في الـ regex لنص عادي، عشان اللي يكتب "a.*" في البحث
 // ميتفسرش كـ regex (حماية من regex injection)
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // الترتيب الثابت (deterministic): دايماً بنضيف _id في الآخر.
-// ملحوظة: الترتيب بالسعر حالياً على price (السعر الأصلي)، مش على السعر بعد الخصم.
 const SORTS = {
   newest:      { createdAt: -1, _id: -1 },
   price_asc:   { price: 1, _id: 1 },
@@ -27,15 +27,11 @@ const toPublic = (p) => ({
   brand: p.brand,
   category: p.category && { name: p.category.name, slug: p.category.slug },
 
-  // الأسعار
+  // الأسعار. القاعدة في utils/pricing.js: الخصم صفر أو مش موجود = السعر الأصلي ونسبة الخصم صفر.
   price: p.price,
-  discountPrice: p.discountPrice ?? null,
-  finalPrice: p.discountPrice ?? p.price,
-  // نسبة الخصم محسوبة (مش متخزنة) عشان متحصلش تناقض بين الأرقام
-  discountPercent:
-    p.discountPrice != null && p.discountPrice < p.price
-      ? Math.round((1 - p.discountPrice / p.price) * 100)
-      : 0,
+  discountPrice: hasDiscount(p) ? p.discountPrice : null,
+  finalPrice: getFinalPrice(p),
+  discountPercent: getDiscountPercent(p),
 
   stock: p.stock,
   inStock: p.stock > 0,
@@ -56,11 +52,11 @@ export const listProducts = async (req, res, next) => {
     const filter = { isActive: true };
 
     if (q) {
-      const rx = new RegExp(escapeRegex(q), 'i');
+      const rx = new RegExp(escapeRegex(q), 'i'); 
       filter.$or = [{ name: rx }, { brand: rx }, { description: rx }];
     }
 
-    // العميل بيبعت slug القسم، لكن المنتج مخزّن فيه _id القسم،
+    // العميل بيبعت slug القسم، لكن المنتج مخزّن فيه _id القسم，
     // فبندوّر على القسم الأول ونجيب الـ _id بتاعه
     if (category) {
       const cat = await Category.findOne({ slug: category, isActive: true }).select('_id');
@@ -110,7 +106,7 @@ export const listProducts = async (req, res, next) => {
 export const getProduct = async (req, res, next) => {
   try {
     const product = await Product.findOne({ slug: req.valid.params.slug, isActive: true })
-      .select('-reviews')
+      .select('-reviews') 
       .populate('category', 'name slug')
       .lean();
 

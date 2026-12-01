@@ -1,9 +1,10 @@
-const express = require('express');
-const cors = require('cors');
-const morgan = require('morgan');
-const cookieParser = require('cookie-parser');
-const healthRoutes = require('./routes/health.routes');
-const errorMiddleware = require('./middleware/error.middleware');
+import express from 'express';
+import cors from 'cors';
+import morgan from 'morgan';
+import cookieParser from 'cookie-parser';
+import healthRoutes from './routes/health.routes.js';
+import errorMiddleware from './middleware/error.middleware.js';
+import authRouter from './routes/auth.routes.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -12,8 +13,11 @@ app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
+// routers
 app.use('/api/v1/health', healthRoutes);
+app.use('/api/v1/auth', authRouter);
+
 app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));
 app.use(errorMiddleware);
 
-module.exports = app;
+export default app;

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { protect } from '../middleware/auth.middleware.js';
+import { auth, adminOnly } from '../middleware/auth.middleware.js';
 import { uploadProductImagesMiddleware } from '../middleware/uploadProductImages.js';
 import {
   adminCreateProduct,
@@ -9,20 +9,10 @@ import {
 
 const router = Router();
 
+// حماية جميع مسارات إدارة المنتجات للأدمن فقط
+router.use(auth, adminOnly);
 
-const requireAdmin = (req, res, next) => {
-  if (!req.user || req.user.role !== 'admin') {
-    return res.status(403).json({
-      error: {
-        code: 'FORBIDDEN',
-        message: 'Admin access required'
-      }
-    });
-  }
-  return next();
-};
-
-router.use(protect, requireAdmin);
+// مسارات إنشاء وتعديل وحذف المنتجات مع دعم رفع الصور عبر Multer
 router.post('/products', uploadProductImagesMiddleware, adminCreateProduct);
 router.patch('/products/:id', uploadProductImagesMiddleware, adminUpdateProduct);
 router.delete('/products/:id', adminDeleteProduct);

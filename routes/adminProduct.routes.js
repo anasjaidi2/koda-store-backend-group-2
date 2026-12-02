@@ -1,5 +1,7 @@
 import { Router } from 'express';
-import { auth, adminOnly } from '../middleware/auth.middleware.js';
+import { protect } from '../middleware/auth.middleware.js';
+import { adminOnly } from '../middleware/admin.middleware.js';
+import { uploadProductImagesMiddleware } from '../middleware/uploadProductImages.js';
 import {
   adminCreateProduct,
   adminUpdateProduct,
@@ -8,11 +10,9 @@ import {
 
 const router = Router();
 
-// حماية جميع مسارات إدارة المنتجات للأدمن فقط
-router.use(auth, adminOnly);
-
-router.post('/', adminCreateProduct);
-router.patch('/:id', adminUpdateProduct);
-router.delete('/:id', adminDeleteProduct);
+router.use(protect, adminOnly);
+router.post('/products', uploadProductImagesMiddleware, adminCreateProduct);
+router.patch('/products/:id', uploadProductImagesMiddleware, adminUpdateProduct);
+router.delete('/products/:id', adminDeleteProduct);
 
 export default router;

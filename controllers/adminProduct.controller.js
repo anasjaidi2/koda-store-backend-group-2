@@ -1,12 +1,14 @@
-import { v2 as cloudinary } from 'cloudinary';
 import Product from '../models/Product.js';
 import { getFinalPrice } from '../utils/pricing.js';
 import { createProductSchema, idParamSchema } from '../validation/product.validator.js';
+import {
+  uploadProductImages,
+  deleteProductImagesFromCloudinary
+} from '../utils/cloudinaryMedia.js';
 
 // تحويل الرموز الخاصة في الـ regex لنص عادي (حماية من regex injection)
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// ترتيب ثابت مع _id في النهاية عشان الترتيب بين الصفحات ميتلخبطش
 const ADMIN_SORTS = {
   newest: { createdAt: -1, _id: -1 },
   oldest: { createdAt: 1, _id: 1 },
@@ -39,28 +41,57 @@ const toAdminRow = (p) => ({
   createdAt: p.createdAt,
 });
 
-// التأكد من وجود إعدادات Cloudinary قبل محاولة الحذف منها
-const hasCloudinaryConfig = () =>
-  Boolean(
-    process.env.CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY &&
-      process.env.CLOUDINARY_API_SECRET
-  );
+// تحليل removeImageIds سواء جاءت كمصفوفة أو JSON string من multipart/form-data
+const parseRemoveImageIds = (rawIds) => {
+  if (!rawIds) return [];
+  if (Array.isArray(rawIds)) {
+    return rawIds.map((id) => String(id).trim()).filter(Boolean);
+  }
+  if (typeof rawIds === 'string') {
+    const trimmed = rawIds.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        return Array.isArray(parsed)
+          ? parsed.map((id) => String(id).trim()).filter(Boolean)
+          : [];
+      } catch {
+        return [];
+      }
+    }
+    return trimmed.split(',').map((id) => id.trim()).filter(Boolean);
+  }
+  return [];
+};
 
-// حذف الصور من Cloudinary بدون تعطيل العملية لو الحذف فشل
-const deleteCloudinaryImages = async (images = []) => {
-  if (!hasCloudinaryConfig() || !Array.isArray(images) || images.length === 0) return;
-  cloudinary.config({
-    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET
-  });
-  await Promise.allSettled(
-    images
-      .map((img) => img?.public_id)
-      .filter(Boolean)
-      .map((publicId) => cloudinary.uploader.destroy(publicId))
-  );
+// تحليل حقول JSON عند إرسال الطلب بصيغة multipart/form-data
+const normalizeProductPayload = async (body, files) => {
+  const payload = { ...body };
+
+  if (typeof payload.tags === 'string' && payload.tags.trim().startsWith('[')) {
+    try {
+      payload.tags = JSON.parse(payload.tags);
+    } catch {
+      // يترك للتحقق عبر Joi لإرجاع خطأ واضح
+    }
+  }
+
+  if (typeof payload.images === 'string' && payload.images.trim().startsWith('[')) {
+    try {
+      payload.images = JSON.parse(payload.images);
+    } catch {
+      // يترك للتحقق عبر Joi لإرجاع خطأ واضح
+    }
+  }
+
+  const uploadedImages = await uploadProductImages(files);
+  if (uploadedImages.length > 0) {
+    const existingImages = Array.isArray(payload.images) ? payload.images : [];
+    payload.images = [...existingImages, ...uploadedImages];
+  }
+
+  return payload;
 };
 
 // عرض قائمة المنتجات للأدمن مع الفلاتر والعدادات والـ pagination
@@ -138,10 +169,11 @@ export const adminGetProduct = async (req, res, next) => {
   }
 };
 
-// إنشاء منتج جديد وربطه بالأدمن الحالي
+// إنشاء منتج جديد وربطه بالأدمن الحالي مع دعم رفع الصور على Cloudinary
 export const adminCreateProduct = async (req, res, next) => {
   try {
-    const { error, value } = createProductSchema.validate(req.body, {
+    const normalizedBody = await normalizeProductPayload(req.body, req.files);
+    const { error, value } = createProductSchema.validate(normalizedBody, {
       abortEarly: false
     });
     if (error) {
@@ -165,7 +197,7 @@ export const adminCreateProduct = async (req, res, next) => {
   }
 };
 
-// تعديل بيانات منتج موجود وحذف أي صور مستبعدة من Cloudinary
+// تعديل بيانات منتج موجود مع إضافة صور جديدة أو حذف صور محددة من Cloudinary
 export const adminUpdateProduct = async (req, res, next) => {
   try {
     const { error: paramError } = idParamSchema.validate(req.params);
@@ -173,9 +205,47 @@ export const adminUpdateProduct = async (req, res, next) => {
       return res.status(400).json({ error: { code: 'INVALID_ID', message: 'Invalid product ID' } });
     }
 
+    const product = await Product.findById(req.params.id);
+    if (!product) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Product not found' } });
+    }
+
+    const removeIds = parseRemoveImageIds(req.body.removeImageIds);
+    const { removeImageIds: _ignored, ...restBody } = req.body;
+    const uploadedImages = await uploadProductImages(req.files);
+
+    const normalizedBody = { ...restBody };
+    if (typeof normalizedBody.tags === 'string' && normalizedBody.tags.trim().startsWith('[')) {
+      try {
+        normalizedBody.tags = JSON.parse(normalizedBody.tags);
+      } catch {
+        // يترك للتحقق عبر Joi
+      }
+    }
+
+    const previousImages = Array.isArray(product.images) ? [...product.images] : [];
+    const removeIdSet = new Set(removeIds);
+    const imagesToDelete = previousImages.filter((img) => removeIdSet.has(img.public_id));
+
+    let nextImages = previousImages.filter((img) => !removeIdSet.has(img.public_id));
+    if (Array.isArray(normalizedBody.images)) {
+      nextImages = normalizedBody.images;
+    }
+    if (uploadedImages.length > 0) {
+      nextImages = [...nextImages, ...uploadedImages];
+    }
+
+    if (
+      removeIds.length > 0 ||
+      uploadedImages.length > 0 ||
+      Array.isArray(normalizedBody.images)
+    ) {
+      normalizedBody.images = nextImages;
+    }
+
     const { error, value } = createProductSchema
       .fork(Object.keys(createProductSchema.describe().keys), (schema) => schema.optional())
-      .validate(req.body, { abortEarly: false });
+      .validate(normalizedBody, { abortEarly: false });
 
     if (error) {
       return res.status(422).json({
@@ -187,20 +257,18 @@ export const adminUpdateProduct = async (req, res, next) => {
       });
     }
 
-    const product = await Product.findById(req.params.id);
-    if (!product) {
-      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Product not found' } });
-    }
-
-    const previousImages = Array.isArray(product.images) ? [...product.images] : [];
     Object.assign(product, value);
     await product.save();
 
-    if (Array.isArray(value.images)) {
-      const nextIds = new Set(value.images.map((i) => i.public_id));
-      const removedImages = previousImages.filter((i) => !nextIds.has(i.public_id));
-      await deleteCloudinaryImages(removedImages);
-    }
+    const finalImageIds = new Set((product.images || []).map((img) => img.public_id));
+    const orphanedImages = [
+      ...imagesToDelete,
+      ...previousImages.filter(
+        (img) => !finalImageIds.has(img.public_id) && !imagesToDelete.some((d) => d.public_id === img.public_id)
+      )
+    ];
+
+    await deleteProductImagesFromCloudinary(orphanedImages);
 
     return res.status(200).json({ data: { product } });
   } catch (err) {
@@ -221,7 +289,7 @@ export const adminDeleteProduct = async (req, res, next) => {
       return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Product not found' } });
     }
 
-    await deleteCloudinaryImages(product.images);
+    await deleteProductImagesFromCloudinary(product.images);
     return res.status(200).json({ data: { deleted: true, id: product._id } });
   } catch (err) {
     return next(err);

@@ -52,6 +52,7 @@ test('Customer order history, ownership check, snapshot preservation, and single
       slug: 'test-orders-cat'
     });
 
+    
     const product = await Product.create({
       name: 'Snapshot Test Product',
       shortDescription: 'Short desc',
@@ -59,7 +60,8 @@ test('Customer order history, ownership check, snapshot preservation, and single
       price: 300,
       stock: 7,
       images: [{ public_id: 'snap_img_1', url: 'https://example.com/snap1.jpg' }],
-      category: category._id
+      category: category._id,
+      createdBy: userA._id
     });
 
     const orderA = await Order.create({

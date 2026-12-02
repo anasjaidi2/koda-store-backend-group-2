@@ -13,8 +13,8 @@ const router = Router();
 router.use(auth, adminOnly);
 
 // مسارات إنشاء وتعديل وحذف المنتجات مع دعم رفع الصور عبر Multer
-router.post('/products', uploadProductImagesMiddleware, adminCreateProduct);
-router.patch('/products/:id', uploadProductImagesMiddleware, adminUpdateProduct);
-router.delete('/products/:id', adminDeleteProduct);
+router.post('/', uploadProductImagesMiddleware, adminCreateProduct);
+router.patch('/:id', uploadProductImagesMiddleware, adminUpdateProduct);
+router.delete('/:id', adminDeleteProduct);
 
 export default router;

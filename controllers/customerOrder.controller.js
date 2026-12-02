@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import Order from '../models/Order.js';
+import Order from '../models/Order.model.js';
 import Product from '../models/Product.js';
 
 

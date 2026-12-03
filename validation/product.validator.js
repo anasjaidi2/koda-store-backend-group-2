@@ -31,8 +31,8 @@ export const slugParamSchema = Joi.object({
 
 // ---------- #14: إنشاء منتج ----------
 export const createProductSchema = Joi.object({
-  name: Joi.string().trim().min(2).max(150).required(),
-  shortDescription: Joi.string().trim().max(300).required(),
+  name: Joi.string().trim().min(2).max(200).required(),
+  shortDescription: Joi.string().trim().max(500).required(),
   description: Joi.string().trim().max(5000).required(),
   sku: Joi.string().trim().uppercase().max(50),                        // اختياري
   price: Joi.number().min(0).required(),                             

@@ -6,6 +6,7 @@ import healthRoutes from './routes/health.routes.js';
 import errorMiddleware from './middleware/error.middleware.js';
 import authRouter from './routes/auth.routes.js';
 import userRouter from './routes/user.routes.js';
+import wishlistRouter from './routes/wishlist.routes.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -18,6 +19,7 @@ if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/users', userRouter);
+app.use('/api/v1/wishlists', wishlistRouter);
 
 app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));
 app.use(errorMiddleware);

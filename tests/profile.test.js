@@ -115,6 +115,52 @@ test('Customer can view/update profile and manage addresses safely', async () =>
     assert.equal(updateAddrRes.status, 200);
     assert.equal((await updateAddrRes.json()).data.address.city, 'Giza');
 
+    
+    const unsetSingleDefaultRes = await fetch(`${baseUrl}/users/addresses/${createdAddress._id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenA}`
+      },
+      body: JSON.stringify({ isDefault: false })
+    });
+    assert.equal(unsetSingleDefaultRes.status, 200);
+    const unsetSingleBody = await unsetSingleDefaultRes.json();
+    assert.equal(unsetSingleBody.data.address.isDefault, true);
+    assert.equal(unsetSingleBody.data.addresses.filter((a) => a.isDefault).length, 1);
+
+    const secondAddrRes = await fetch(`${baseUrl}/users/addresses`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenA}`
+      },
+      body: JSON.stringify({
+        street: '50 Maadi St',
+        city: 'Cairo',
+        state: 'Cairo',
+        postalCode: '11728',
+        country: 'Egypt',
+        isDefault: false
+      })
+    });
+    assert.equal(secondAddrRes.status, 201);
+    const secondAddress = (await secondAddrRes.json()).data.address;
+
+    const unsetFirstDefaultRes = await fetch(`${baseUrl}/users/addresses/${createdAddress._id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokenA}`
+      },
+      body: JSON.stringify({ isDefault: false })
+    });
+    assert.equal(unsetFirstDefaultRes.status, 200);
+    const unsetFirstBody = await unsetFirstDefaultRes.json();
+    assert.equal(unsetFirstBody.data.addresses.filter((a) => a.isDefault).length, 1);
+    const newDefault = unsetFirstBody.data.addresses.find((a) => a.isDefault);
+    assert.equal(String(newDefault._id), String(secondAddress._id));
+
     const crossUserRes = await fetch(`${baseUrl}/users/addresses/${createdAddress._id}`, {
       method: 'PATCH',
       headers: {

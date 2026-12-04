@@ -28,10 +28,16 @@ export const getProfile = async (req, res, next) => {
     return next(err);
   }
 };
-
-export const updateProfile = async (req, res, next) => {
+export const updateAddress = async (req, res, next) => {
   try {
-    const { error, value } = updateProfileSchema.validate(req.body, {
+    const { error: paramError } = addressIdParamSchema.validate(req.params, {
+      abortEarly: false
+    });
+    if (paramError) {
+      return sendError(res, 400, 'INVALID_ID', 'Invalid address ID');
+    }
+
+    const { error, value } = updateAddressSchema.validate(req.body, {
       abortEarly: false,
       stripUnknown: false
     });
@@ -45,15 +51,35 @@ export const updateProfile = async (req, res, next) => {
       return sendError(res, 404, 'USER_NOT_FOUND', 'User not found');
     }
 
-    Object.assign(user, value);
+    const address = user.addresses.id(req.params.addressId);
+    if (!address) {
+      return sendError(res, 404, 'ADDRESS_NOT_FOUND', 'Address not found');
+    }
+
+    if (value.isDefault === true) {
+      user.addresses.forEach((addr) => {
+        addr.isDefault = false;
+      });
+    }
+
+    Object.assign(address, value);
+
+    // ضمان وجود عنوان افتراضي واحد دائماً طالما لدى المستخدم عناوين
+    if (user.addresses.length > 0 && !user.addresses.some((addr) => addr.isDefault)) {
+      const fallbackAddress =
+        user.addresses.find((addr) => String(addr._id) !== String(address._id)) || address;
+      fallbackAddress.isDefault = true;
+    }
+
     await user.save();
 
-    return res.status(200).json({ data: { user } });
+    return res.status(200).json({
+      data: { address, addresses: user.addresses }
+    });
   } catch (err) {
     return next(err);
   }
 };
-
 export const getAddresses = async (req, res, next) => {
   try {
     const user = await User.findById(req.user._id).select('addresses');

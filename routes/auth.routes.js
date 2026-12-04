@@ -1,6 +1,7 @@
 import express from 'express';
 import { auth, adminOnly } from '../middleware/auth.middleware.js';
-import { login, logout, logoutAll, getMe, deleteAccount, sendRegisterOtp, verifyOTP } from '../controllers/auth.controller.js';
+import { login, logout, logoutAll, getMe, deleteAccount } from '../controllers/auth/auth.controller.js';
+import { sendRegisterOtp, verifyOTP } from '../controllers/auth/registerAndOtp.js';
 
 const router = express.Router();
 

@@ -22,6 +22,8 @@ const emails = [
   'registration_unverified@example.com',
   'registration_missing_data@example.com',
   'registration_purpose_scope@example.com',
+  'registration_existing_unverified@example.com',
+  'registration_concurrent_generation@example.com',
 ];
 
 const registrationData = (email) => ({
@@ -41,8 +43,9 @@ test.after(async () => {
   await mongoose.disconnect();
 });
 
-async function withServer(run) {
+async function withServer(run, onRequest) {
   const server = http.createServer(app);
+  if (onRequest) server.on('request', onRequest);
   await new Promise((resolve) => server.listen(0, resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1/auth`;
   try {
@@ -114,6 +117,48 @@ test('registration rejects an existing email and invalid registration data', asy
     });
     assert.equal(invalid.status, 422);
     assert.equal(await OTP.countDocuments({ email: emails[2], purpose: 'register' }), 0);
+  });
+});
+
+test('an existing unverified account can request and verify a new registration OTP', async (t) => {
+  let sentEmail;
+  t.mock.method(transporter, 'sendMail', async (options) => {
+    sentEmail = options;
+    return { messageId: 'mock-message' };
+  });
+
+  const existingUser = await User.create({
+    username: 'Unverified Registration',
+    email: emails[13],
+    password: 'Password123!',
+    isVerified: false,
+  });
+
+  await withServer(async (baseUrl) => {
+    const login = await postJson(baseUrl, '/login', {
+      email: emails[13],
+      password: 'Password123!',
+    });
+    assert.equal(login.status, 200);
+    const loginBody = await login.json();
+    assert.equal(loginBody.success, true);
+    assert.equal(loginBody.data.user.isVerified, false);
+
+    const registration = await postJson(baseUrl, '/register', registrationData(emails[13]));
+    assert.equal(registration.status, 200);
+
+    const otp = readOtpFromEmail(sentEmail);
+    const otpDoc = await OTP.findOne({ email: emails[13], purpose: 'register' });
+    assert.ok(otpDoc);
+    assert.equal(await bcrypt.compare(otp, otpDoc.otp), true);
+
+    const verification = await postJson(baseUrl, '/verify-otp', { email: emails[13], otp });
+    assert.equal(verification.status, 201);
+
+    const verifiedUser = await User.findOne({ email: emails[13] });
+    assert.equal(String(verifiedUser._id), String(existingUser._id));
+    assert.equal(verifiedUser.isVerified, true);
+    assert.equal(await User.countDocuments({ email: emails[13] }), 1);
   });
 });
 
@@ -221,6 +266,96 @@ test('concurrent OTP verification creates an account only once', async (t) => {
   });
 });
 
+test('concurrent registration OTP requests keep the newest delivered OTP and preserve other purposes', async (t) => {
+  const deliveredEmails = [];
+  let firstEmailStarted;
+  const firstEmailStartedPromise = new Promise((resolve) => {
+    firstEmailStarted = resolve;
+  });
+  let releaseFirstEmail;
+  const firstEmailGate = new Promise((resolve) => {
+    releaseFirstEmail = resolve;
+  });
+
+  t.mock.method(transporter, 'sendMail', async (options) => {
+    deliveredEmails.push({
+      otp: readOtpFromEmail(options),
+      html: options.html,
+    });
+    if (deliveredEmails.length === 1) {
+      firstEmailStarted();
+      await firstEmailGate;
+    }
+    return { messageId: 'mock-message' };
+  });
+
+  const otpIndexes = await OTP.collection.indexes();
+  assert.ok(otpIndexes.some(({ key, unique }) =>
+    unique && key.email === 1 && key.purpose === 1
+  ));
+
+  await OTP.create({
+    email: emails[14],
+    otp: 'forgot-password-hash',
+    purpose: 'forgot-password',
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+  });
+
+  let requestCount = 0;
+  let secondRequestReceived;
+  const secondRequestReceivedPromise = new Promise((resolve) => {
+    secondRequestReceived = resolve;
+  });
+
+  await withServer(async (baseUrl) => {
+    const olderRequest = postJson(baseUrl, '/register', {
+      ...registrationData(emails[14]),
+      username: 'Older Registration',
+    });
+    await firstEmailStartedPromise;
+
+    const newerRequest = postJson(baseUrl, '/register', {
+      ...registrationData(emails[14]),
+      username: 'Newer Registration',
+    });
+    await secondRequestReceivedPromise;
+    releaseFirstEmail();
+
+    const responses = await Promise.all([olderRequest, newerRequest]);
+    assert.deepEqual(responses.map((response) => response.status), [200, 200]);
+    assert.equal(deliveredEmails.length, 2);
+
+    const registrationOtps = await OTP.find({ email: emails[14], purpose: 'register' });
+    assert.equal(registrationOtps.length, 1);
+    const otpDoc = registrationOtps[0];
+    const olderOtp = deliveredEmails[0].otp;
+    const newerOtp = deliveredEmails[1].otp;
+    assert.notEqual(olderOtp, newerOtp);
+    assert.equal(deliveredEmails[1].html.includes('Welcome Newer Registration!'), true);
+    assert.equal(otpDoc.userData.username, 'Newer Registration');
+    assert.equal(await bcrypt.compare(newerOtp, otpDoc.otp), true);
+    assert.equal(await bcrypt.compare(olderOtp, otpDoc.otp), false);
+    assert.equal(await OTP.countDocuments({ email: emails[14], purpose: 'forgot-password' }), 1);
+
+    const otherPurposeOtp = await OTP.findOne({ email: emails[14], purpose: 'forgot-password' });
+    assert.equal(otherPurposeOtp.otp, 'forgot-password-hash');
+
+    const invalidVerification = await postJson(baseUrl, '/verify-otp', {
+      email: emails[14],
+      otp: olderOtp,
+    });
+    assert.equal(invalidVerification.status, 400);
+    const validVerification = await postJson(baseUrl, '/verify-otp', {
+      email: emails[14],
+      otp: newerOtp,
+    });
+    assert.equal(validVerification.status, 201);
+  }, () => {
+    requestCount += 1;
+    if (requestCount === 2) secondRequestReceived();
+  });
+});
+
 test('email delivery failure removes the registration OTP', async (t) => {
   t.mock.method(transporter, 'sendMail', async () => {
     throw new Error('simulated mail failure');
@@ -234,7 +369,7 @@ test('email delivery failure removes the registration OTP', async (t) => {
   });
 });
 
-test('unverified users cannot log in', async () => {
+test('unverified users can log in and access authenticated routes', async () => {
   await User.create({
     username: 'Unverified User',
     email: emails[10],
@@ -247,10 +382,20 @@ test('unverified users cannot log in', async () => {
       email: emails[10],
       password: 'Password123!',
     });
-    assert.equal(response.status, 401);
-    assert.equal((await response.json()).error.code, 'EMAIL_NOT_VERIFIED');
+    assert.equal(response.status, 200);
+    const loginBody = await response.json();
+    assert.equal(loginBody.success, true);
+    assert.ok(loginBody.data.accessToken);
+    assert.equal(loginBody.data.user.isVerified, false);
+
+    const me = await fetch(`${baseUrl}/me`, {
+      headers: { Authorization: `Bearer ${loginBody.data.accessToken}` },
+    });
+    assert.equal(me.status, 200);
+    assert.equal((await me.json()).data.user.isVerified, false);
+
     const user = await User.findOne({ email: emails[10] });
-    assert.equal(user.tokens.length, 0);
+    assert.equal(user.tokens.includes(loginBody.data.accessToken), true);
   });
 });
 

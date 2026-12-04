@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import Category from '../models/Category.js';
+import { createProductSchema } from '../validation/product.validator.js';
 
 const userId = '000000000000000000000001';
 const dbName = `koda_product_test_${randomUUID()}`;
@@ -45,6 +46,25 @@ beforeEach(async () => {
 });
 
 describe('Product model', () => {
+  test('enforces product text limits in the model and request validator', () => {
+    const { createdBy, ...request } = base;
+    const valid = {
+      ...request,
+      category: cat.id,
+      name: 'n'.repeat(200),
+      shortDescription: 's'.repeat(500),
+    };
+
+    assert.equal(createProductSchema.validate(valid).error, undefined);
+    assert.equal(new Product({ ...valid, createdBy }).validateSync(), undefined);
+
+    for (const field of ['name', 'shortDescription']) {
+      const invalid = { ...valid, [field]: valid[field] + 'x' };
+      assert.deepEqual(createProductSchema.validate(invalid).error.details[0].path, [field]);
+      assert.equal(new Product({ ...invalid, createdBy }).validateSync().errors[field].kind, 'maxlength');
+    }
+  });
+
   test('generates unique slugs', async () => {
     const a = await Product.create({ ...base, name: 'Apple', sku: 'A1' });
     const b = await Product.create({ ...base, name: 'Apple', sku: 'A2' });

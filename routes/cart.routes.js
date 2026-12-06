@@ -7,7 +7,9 @@ import {
     addItem,
     updateItemQuantity,
     removeItem,
-    clearCart
+    clearCart,
+    applyCoupon,
+    removeCoupon
 } from '../controllers/cart.controller.js';
 
 const router = express.Router();
@@ -19,5 +21,7 @@ router.post('/items', addItem);
 router.patch('/items/:productId', updateItemQuantity);
 router.delete('/items/:productId', removeItem);
 router.delete('/', clearCart);
+router.post('/coupon', applyCoupon);
+router.delete('/coupon', removeCoupon);
 
 export default router;

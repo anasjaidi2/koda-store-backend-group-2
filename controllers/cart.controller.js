@@ -4,6 +4,13 @@ import Cart from '../models/Cart.model.js';
 import Product from '../models/Product.js';
 import { getFinalPrice } from '../utils/pricing.js';
 import { reserveStock, releaseStock } from '../utils/stock.js';
+const COUPONS = {
+    SAVE10: { discountType: 'percentage', discountValue: 10 },
+    SAVE20: { discountType: 'percentage', discountValue: 20 },
+    SAVE50: { discountType: 'percentage', discountValue: 50 },
+    SAVE80: { discountType: 'percentage', discountValue: 80 },
+    OFF50: { discountType: 'fixed', discountValue: 50 }
+};
 
 // Get the user's cart or create one if it doesn't exist.
 const getOrCreateCart = async (userId) => {
@@ -119,80 +126,91 @@ export const addItem = async (req, res) => {
     }
 };
 
+
 // update item quantity
 export const updateItemQuantity = async (req, res) => {
-    let stockChange = 0;
-    let productId;
-    let changeType;
+    let session;
 
     try {
-        productId = req.params.productId;
+        const productId = req.params.productId;
         const { quantity } = req.body;
 
         if (!isValidId(productId)) {
             return res.status(400).json({
-                error: { code: 'INVALID_PRODUCT_ID', message: 'Invalid product ID' }
+                error: {
+                    code: 'INVALID_PRODUCT_ID',
+                    message: 'Invalid product ID'
+                }
             });
         }
 
         if (!Number.isInteger(quantity) || quantity < 1) {
             return res.status(400).json({
-                error: { code: 'INVALID_QUANTITY', message: 'Quantity must be a positive integer' }
+                error: {
+                    code: 'INVALID_QUANTITY',
+                    message: 'Quantity must be a positive integer'
+                }
             });
         }
 
-        const cart = await Cart.findOne({ user: req.user._id });
+        session = await mongoose.startSession();
 
-        if (!cart) {
-            return res.status(404).json({
-                error: { code: 'CART_NOT_FOUND', message: 'Cart not found' }
-            });
-        }
+        let updatedCart;
 
-        const item = cart.items.find(
-            item => item.product.toString() === productId
-        );
+        await session.withTransaction(async () => {
+            // Always read the latest cart inside the transaction.
+            const cart = await Cart.findOne({
+                user: req.user._id
+            }).session(session);
 
-        if (!item) {
-            return res.status(404).json({
-                error: { code: 'ITEM_NOT_FOUND', message: 'Item not found in cart' }
-            });
-        }
+            if (!cart) {
+                const error = new Error('Cart not found');
+                error.statusCode = 404;
+                error.code = 'CART_NOT_FOUND';
+                throw error;
+            }
 
-        const difference = quantity - item.quantity;
+            const item = cart.items.find(
+                item => item.product.toString() === productId
+            );
 
-        if (difference > 0) {
-            await reserveStock(productId, difference);
-            stockChange = difference;
-            changeType = 'reserved';
-        } else if (difference < 0) {
-            await releaseStock(productId, Math.abs(difference));
-            stockChange = Math.abs(difference);
-            changeType = 'released';
-        }
+            if (!item) {
+                const error = new Error('Item not found in cart');
+                error.statusCode = 404;
+                error.code = 'ITEM_NOT_FOUND';
+                throw error;
+            }
 
-        item.quantity = quantity;
-        await cart.save();
+            const difference = quantity - item.quantity;
+
+            if (difference > 0) {
+                await reserveStock(productId, difference, session);
+            } else if (difference < 0) {
+                await releaseStock(
+                    productId,
+                    Math.abs(difference),
+                    session
+                );
+            }
+
+            item.quantity = quantity;
+
+            await cart.save({ session });
+
+            updatedCart = cart;
+        });
 
         return res.status(200).json({
             message: 'Cart item quantity updated successfully',
-            cart
+            cart: updatedCart
         });
-    } catch (error) {
-        // Reverse the stock change if saving the cart failed.
-        if (stockChange > 0 && productId) {
-            try {
-                if (changeType === 'reserved') {
-                    await releaseStock(productId, stockChange);
-                } else {
-                    await reserveStock(productId, stockChange);
-                }
-            } catch (rollbackError) {
-                console.error('Stock rollback failed:', rollbackError.message);
-            }
-        }
 
+    } catch (error) {
         return sendError(res, error);
+    } finally {
+        if (session) {
+            await session.endSession();
+        }
     }
 };
 
@@ -292,6 +310,79 @@ export const clearCart = async (req, res) => {
             }
         }
 
+        return sendError(res, error);
+    }
+};
+// Apply coupon
+export const applyCoupon = async (req, res) => {
+    try {
+        const { code } = req.body;
+
+        if (!code || typeof code !== 'string') {
+            return res.status(400).json({
+                error: {
+                    code: 'INVALID_COUPON',
+                    message: 'Please provide a valid coupon code'
+                }
+            });
+        }
+
+        const normalizedCode = code.trim().toUpperCase();
+
+        if (!Object.hasOwn(COUPONS, normalizedCode)) {
+
+            return res.status(400).json({
+                error: {
+                    code: 'INVALID_COUPON',
+                    message: 'Invalid or unsupported coupon code'
+                }
+            });
+        }
+        const couponDetails = COUPONS[normalizedCode];
+
+        const cart = await getOrCreateCart(req.user._id);
+
+        cart.coupon = {
+            code: normalizedCode,
+            ...couponDetails
+        };
+
+        await cart.save();
+
+        return res.status(200).json({
+            message: 'Coupon applied successfully',
+            cart
+        });
+
+    } catch (error) {
+        return sendError(res, error);
+    }
+};
+
+
+// Remove coupon
+export const removeCoupon = async (req, res) => {
+    try {
+        const cart = await Cart.findOne({ user: req.user._id });
+
+        if (!cart) {
+            return res.status(404).json({
+                error: {
+                    code: 'CART_NOT_FOUND',
+                    message: 'Cart not found'
+                }
+            });
+        }
+
+        cart.coupon = undefined;
+        await cart.save();
+
+        return res.status(200).json({
+            message: 'Coupon removed successfully',
+            cart
+        });
+
+    } catch (error) {
         return sendError(res, error);
     }
 };

@@ -33,7 +33,7 @@ export const reserveStock = async (productId, quantity, session = null) => {
 
     if (product) return product;
 
-    const exists = await Product.exists({ _id: productId });
+    const exists = await Product.exists({ _id: productId }).session(session);
 
     if (!exists) {
         const error = new Error('Product not found');

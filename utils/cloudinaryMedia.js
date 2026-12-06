@@ -1,6 +1,5 @@
 import { v2 as cloudinary } from 'cloudinary';
 
-
 const ensureCloudinaryConfigured = () => {
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
   const apiKey = process.env.CLOUDINARY_API_KEY;
@@ -45,33 +44,43 @@ const uploadSingleBuffer = (buffer, folder = 'koda-store/products') =>
     uploadStream.end(buffer);
   });
 
-// رفع مصفوفة من ملفات Multer إلى Cloudinary
+const destroySingleImage = (publicId) =>
+  new Promise((resolve, reject) => {
+    cloudinary.uploader.destroy(publicId, { resource_type: 'image' }, (error, result) => {
+      if (error || !result || (result.result !== 'ok' && result.result !== 'not found')) {
+        return reject(new Error(`Failed to delete image ${publicId} from Cloudinary`));
+      }
+      return resolve(result);
+    });
+  });
+
+// رفع مصفوفة من ملفات Multer إلى Cloudinary، وحذف ما رُفع مسبقاً إذا فشلت صورة لاحقة
 export const uploadProductImages = async (files = [], folder = 'koda-store/products') => {
   if (!Array.isArray(files) || files.length === 0) return [];
   ensureCloudinaryConfigured();
 
   const uploaded = [];
   for (const file of files) {
-    const item = await uploadSingleBuffer(file.buffer, folder);
-    uploaded.push(item);
+    try {
+      const item = await uploadSingleBuffer(file.buffer, folder);
+      uploaded.push(item);
+    } catch (err) {
+      if (uploaded.length > 0) {
+        await deleteProductImagesFromCloudinary(uploaded).catch(() => {});
+      }
+      throw err;
+    }
   }
   return uploaded;
 };
 
+// حذف صور المنتج من Cloudinary ورمي خطأ واضح إذا فشل حذف أي صورة
 export const deleteProductImagesFromCloudinary = async (images = []) => {
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-  const apiKey = process.env.CLOUDINARY_API_KEY;
-  const apiSecret = process.env.CLOUDINARY_API_SECRET;
-
-  if (!cloudName || !apiKey || !apiSecret || !Array.isArray(images) || images.length === 0) {
+  if (!Array.isArray(images) || images.length === 0) {
     return;
   }
 
-  cloudinary.config({
-    cloud_name: cloudName,
-    api_key: apiKey,
-    api_secret: apiSecret
-  });
+  ensureCloudinaryConfigured();
 
   const publicIds = images
     .map((img) => img?.public_id)
@@ -79,7 +88,14 @@ export const deleteProductImagesFromCloudinary = async (images = []) => {
 
   if (publicIds.length === 0) return;
 
-  await Promise.allSettled(
-    publicIds.map((publicId) => cloudinary.uploader.destroy(publicId, { resource_type: 'image' }))
-  );
+  const results = await Promise.allSettled(publicIds.map((publicId) => destroySingleImage(publicId)));
+  const failedIds = publicIds.filter((_, idx) => results[idx].status === 'rejected');
+
+  if (failedIds.length > 0) {
+    const deleteErr = new Error('Failed to delete product images from cloud storage');
+    deleteErr.statusCode = 502;
+    deleteErr.code = 'CLOUDINARY_DELETE_FAILED';
+    deleteErr.failedPublicIds = failedIds;
+    throw deleteErr;
+  }
 };

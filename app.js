@@ -5,8 +5,14 @@ import cookieParser from 'cookie-parser';
 import healthRoutes from './routes/health.routes.js';
 import errorMiddleware from './middleware/error.middleware.js';
 import authRouter from './routes/auth.routes.js';
+<<<<<<< HEAD
 import adminProductRouter from './routes/adminProduct.routes.js';
 import wishlistRouter from './routes/wishlist.routes.js';
+=======
+import wishlistRouter from './routes/wishlist.routes.js';
+import productRouter from './routes/product.routes.js';
+import categoryRouter from './routes/category.routes.js';
+>>>>>>> origin/test
 
 const app = express();
 app.disable('x-powered-by');
@@ -18,8 +24,14 @@ if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 // routers
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/auth', authRouter);
+<<<<<<< HEAD
 app.use('/api/v1/admin/products', adminProductRouter);
 app.use('/api/v1/wishlists', wishlistRouter);
+=======
+app.use('/api/v1/wishlists', wishlistRouter);
+app.use('/api/v1/products', productRouter);
+app.use('/api/v1/categories', categoryRouter);
+>>>>>>> origin/test
 
 app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));
 app.use(errorMiddleware);

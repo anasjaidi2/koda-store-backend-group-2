@@ -113,6 +113,9 @@ test(
     const server = http.createServer(app).listen(0);
     const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1`;
 
+    let uploadMock;
+    let restoreDestroy;
+
     try {
       await Product.deleteMany({ name: /Upload Test|Partial Fail|Save Fail|Keep Stock/i });
       await Category.deleteMany({ slug: /test-upload-cat/i });
@@ -142,7 +145,7 @@ test(
       let shouldFailDestroy = false;
       const destroyedIds = [];
 
-      const uploadMock = mock.method(cloudinary.uploader, 'upload_stream', (_opts, cb) => {
+      uploadMock = mock.method(cloudinary.uploader, 'upload_stream', (_opts, cb) => {
         uploadCounter += 1;
         const currentIndex = uploadCounter;
         return {
@@ -159,14 +162,25 @@ test(
         };
       });
 
-      const destroyMock = mock.method(cloudinary.uploader, 'destroy', (publicId, _opts, cb) => {
+      const originalDestroy = cloudinary.uploader.destroy.bind(cloudinary.uploader);
+      cloudinary.uploader.destroy = (publicId, opts, cb) => {
         if (shouldFailDestroy) {
-          cb(new Error('Cloudinary destroy error'), null);
-          return;
+          if (typeof cb === 'function') {
+            cb(new Error('Cloudinary destroy error'), null);
+            return;
+          }
+          return Promise.reject(new Error('Cloudinary destroy error'));
         }
         destroyedIds.push(publicId);
-        cb(null, { result: 'ok' });
-      });
+        if (typeof cb === 'function') {
+          cb(null, { result: 'ok' });
+          return;
+        }
+        return Promise.resolve({ result: 'ok' });
+      };
+      restoreDestroy = () => {
+        cloudinary.uploader.destroy = originalDestroy;
+      };
 
       // 1) نجاح رفع صورة وإنشاء منتج بمخزون 12، ثم تعديل الاسم فقط مع بقاء المخزون 12
       const createForm = new FormData();
@@ -240,7 +254,7 @@ test(
       assert.equal(partialFailRes.status, 502);
       assert.ok(destroyedIds.some((id) => id.includes('img_')));
 
-      // 4) رفع صورة ثم فشل التحقق (مثلاً اسم ناقص) يحذف الصورة المرفوعة ولا ينشئ منتجاً
+      // 4) رفع صورة ثم فشل التحقق يحذف الصورة المرفوعة ولا ينشئ منتجاً
       shouldFailSecondUpload = false;
       const validationFailForm = new FormData();
       validationFailForm.append('shortDescription', 'Short desc');
@@ -259,10 +273,9 @@ test(
       assert.equal(validationFailRes.status, 422);
       assert.equal(await Product.countDocuments(), beforeCount);
       assert.ok(destroyedIds.length >= 2);
-
-      uploadMock.mock.restore();
-      destroyMock.mock.restore();
     } finally {
+      uploadMock?.mock.restore();
+      restoreDestroy?.();
       server.close();
     }
   })

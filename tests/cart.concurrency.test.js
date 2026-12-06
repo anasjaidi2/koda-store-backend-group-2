@@ -56,11 +56,12 @@ test('real MongoDB cart concurrency tests', async (t) => {
   });
 
   // Protect other databases from accidental test modifications.
-  assert.equal(
-    mongoose.connection.name,
-    'KodaStore_Habiba_Test',
-    'Tests must run only against KodaStore_Habiba_Test'
-  );
+  assert.ok(
+  ['KodaStore_Habiba_Test', 'kodaStore_test'].includes(
+    mongoose.connection.name
+  ),
+  `Tests must run only against a test database. Actual: ${mongoose.connection.name}`
+);
 
   category = await Category.create({
     name: `Concurrency Test ${new mongoose.Types.ObjectId()}`

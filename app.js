@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import healthRoutes from './routes/health.routes.js';
 import errorMiddleware from './middleware/error.middleware.js';
 import authRouter from './routes/auth.routes.js';
+import userRouter from './routes/user.routes.js';
 import wishlistRouter from './routes/wishlist.routes.js';
 import productRouter from './routes/product.routes.js';
 import categoryRouter from './routes/category.routes.js';
@@ -20,6 +21,7 @@ if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 // routers
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/auth', authRouter);
+app.use('/api/v1/users', userRouter);
 app.use('/api/v1/wishlists', wishlistRouter);
 app.use('/api/v1/products', productRouter);
 app.use('/api/v1/categories', categoryRouter);

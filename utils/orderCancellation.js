@@ -11,10 +11,11 @@ export const cancelOrderAndRestoreStock = async (id, { userId, adminNote } = {})
   const session = await mongoose.startSession();
   try {
     return await session.withTransaction(async () => {
-      const changes = { status: 'cancelled', cancelledAt: new Date() };
+      const now = new Date();
+      const changes = { status: 'cancelled', cancelledAt: now, stockRestoredAt: now };
       if (adminNote !== undefined) changes.adminNote = adminNote;
       const order = await Order.findOneAndUpdate(
-        { ...filter, status: { $in: cancellableOrderStatuses } },
+        { ...filter, status: { $in: cancellableOrderStatuses }, stockRestoredAt: null },
         { $set: changes },
         { new: true, session, runValidators: true },
       );

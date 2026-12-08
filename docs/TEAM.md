@@ -1,13 +1,13 @@
 # Team responsibilities
 
-Updated: 3 December 2026 (Asia/Gaza). Leave ended on 24 November. **Mai Fekry (White-BlueRose) is continuing with the team**, with exams through Sunday 29 November. This corrects the previous withdrawal assumption. No work is expected from her before the exams finish.
+Updated: 8 December 2026 (Asia/Gaza).
 
 ## Current delivery owners
 
 | Owner | GitHub | Implementation Issues |
 |---|---|---|
 | Anas, lead | anasjaidi2 | #29 purchase-flow checks; #30 admin Users; #31 admin Orders; #32 admin status/notes; #34 admin integration; support for Mai |
-| Mai | White-BlueRose | #23 Wishlist only, planned start 30 November |
+| Mai | White-BlueRose | #23 Wishlist, merged and closed |
 | Anmar | AnmarSammour | #25 Order/checkout; #27 Stripe; User/OTP #9 completed |
 | Youssef | youssef2006taha | #11 registration/OTP; #12 recovery/change; #28 emails; auth #10 completed |
 | Amr | amrmohamed125 | #14 Product model; #15 catalog/search; #16 reviews; #19 admin Product queries |
@@ -15,7 +15,7 @@ Updated: 3 December 2026 (Asia/Gaza). Leave ended on 24 November. **Mai Fekry (W
 | Habiba | habibaosama567 | #20 Cart; #21 stock; #22 pricing/coupons; #24 admin Cart/Wishlist |
 | Unassigned | — | #33 analytics |
 
-Mai accepted the repository invitation by the 28 November check and now has write access. Wishlist #23 is assigned to White-BlueRose. Anas supports kickoff; the exam accommodation and 3 December target remain unchanged.
+Mai completed Wishlist #23. The Wishlist APIs are available on `test`.
 
 Anas coordinates WP5 after Zainab’s withdrawal. Keep previous contributions, branches and attendance records. A changed assignment is not a performance assessment or evidence of a missed commitment.
 
@@ -34,4 +34,4 @@ Product (#14), Cart (#20), Order (#25) and Wishlist (#23) schemas unblock depend
 
 Aya can prepare Multer/Cloudinary upload/delete now, coordinate `{public_id, url}` image fields with Amr, and wire them into Product CRUD #17. She does not need to wait for every Product API before implementing the helper.
 
-Anas coordinates the first cash-flow demo on 8 December: login -> products -> Cart/totals -> cash Order, with cancellation connected by 11 December. Integrate progressively and surface blockers immediately. External-service readiness, especially Atlas and test configuration, must be verified separately from a health endpoint.
+Anas coordinates the cash-flow demo: login -> products -> Cart/totals -> cash Order, followed by cancellation. As of 8 December, the connected demo is still pending Cart and checkout integration. Integrate progressively and surface blockers immediately. External-service readiness, especially Atlas and test configuration, must be verified separately from a health endpoint.

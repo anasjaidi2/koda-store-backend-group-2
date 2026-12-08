@@ -1,6 +1,6 @@
 # Delivery targets by 18 December
 
-Updated 3 December 2026. Final readiness is 18 December 2026 (Asia/Gaza). Individual dates are planning targets. Report blockers and availability constraints early.
+Status checked 8 December 2026. Final readiness is 18 December 2026 (Asia/Gaza). Individual dates are planning targets. Report blockers and availability constraints early.
 
 | Milestone | Due date | Goal |
 |---|---|---|
@@ -22,12 +22,12 @@ Updated 3 December 2026. Final readiness is 18 December 2026 (Asia/Gaza). Indivi
 | #12 | Youssef | 2026-12-07 | Reuse OTP/email behavior from #11; check valid, invalid and expired recovery paths. |
 | #17 | Aya | 2026-12-07 | Coordinate Product #14 and media #18; build reusable validation and image update/delete behavior together. |
 | #22 | Habiba | 2026-12-07 | Use one shared effective-price/coupon/tax/shipping calculation for Cart and Order. |
-| #23 | Mai (Anas supports kickoff) | 2026-12-03 | Mai focuses on Wishlist only. No start is expected before exams end Sunday 29 November; planned start is 30 November. Deliver the schema early, coordinate Product #14 and admin reads #24, and ask Anas for help or a revised intermediate target if needed. Model-only delivery does not complete this Issue. |
+| #23 | Mai (Anas supports kickoff) | 2026-12-03 | Merged and closed on 3 December. Admin Wishlist reads remain in #24. |
 | #16 | Amr | 2026-12-08 | Reuse Product calcAverageRating() from #14 after adding/deleting embedded reviews, including deletion of the last review. |
 | #30 | Anas | 2026-12-08 | First PR target: 5 December, using the existing User/auth modules. |
-| #19 | Amr | 2026-12-09 | Coordinate Product fields and admin authorization; check relevant search/filter/count behavior. |
+| #19 | Amr | 2026-12-09 | Merged and closed on 7 December. |
 | #24 | Habiba | 2026-12-10 | Integrate Cart #20 and Wishlist #23; enforce admin access and required wishlist statistics. |
-| #25 | Anmar | 2026-12-10 | First connected cash-demo target: 8 December. Integrate Cart/stock/pricing incrementally; model-only delivery does not complete this Issue. |
+| #25 | Anmar | 2026-12-10 | The 8 December cash-demo checkpoint remains unverified pending Cart and checkout integration. |
 | #26 | Aya | 2026-12-11 | Integrate Order #25 and stock #21; test own history and exactly-once stock return for allowed cancellation. |
 | #27 | Anmar | 2026-12-12 | Prepare Stripe test configuration while Order is integrated; use server totals and verify webhook signatures. |
 | #31 | Anas | 2026-12-12 | Prepare queries against Order fixtures/schema; connect with #25 without waiting for the full payment implementation. |
@@ -42,7 +42,7 @@ Updated 3 December 2026. Final readiness is 18 December 2026 (Asia/Gaza). Indivi
 WP1 #2: 7 December; WP2 #3: 9 December; WP3 #4: 10 December; WP4 #5: 15 December; WP5 #6: 16 December. These are grouping Issues, not extra implementation tasks. Shared stock coordination #1 remains checked through the integrated flow by 15 December.
 
 - The early schema checkpoints are complete. Continue checking setup and shared field contracts.
-- 8 December: first cash-demo checkpoint; 10-11 December: connected cash purchase, history and allowed cancellation.
+- The 8 December cash-demo checkpoint is unverified. The 10–11 December targets remain connected cash purchase, order history and allowed cancellation.
 - 14 December: required feature completion target; defer optional extras, not required training features.
 - 15-16 December: end-to-end/admin checks and short API examples.
 - 17 December: fix remaining blockers and rehearse installation/deployment.

@@ -1,117 +1,98 @@
 import Product from '../models/Product.js';
+import Category from '../models/Category.js';
 import { getFinalPrice } from '../utils/pricing.js';
+import { httpError } from '../utils/httpError.js';
 
-// بتحوّل الرموز الخاصة في الـ regex لنص عادي (حماية من regex injection)
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const handle = (fn) => (req, res, next) => fn(req, res, next).catch(next);
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // حماية من regex injection
+const pageMeta = (total, page, limit) =>
+  ({ total, page, limit, totalPages: Math.ceil(total / limit), hasNext: page * limit < total });
 
-// ترتيب ثابت (_id في الآخر عشان الترتيب بين الصفحات مايتلخبطش)
-// ملحوظة: الترتيب بالسعر على price (السعر الأصلي)
-const ADMIN_SORTS = {
-  newest:     { createdAt: -1, _id: -1 },
-  oldest:     { createdAt: 1, _id: 1 },
-  price_asc:  { price: 1, _id: 1 },
-  price_desc: { price: -1, _id: -1 },
-  name_asc:   { name: 1, _id: 1 },
-  stock_asc:  { stock: 1, _id: 1 },
+// category/subcategory ممكن ييجوا كـ id (من dropdown) أو slug. بنرجّع الـ id أو null لو القسم مش موجود.
+const resolveCategory = async (v) => {
+  if (/^[a-f\d]{24}$/i.test(v)) return v;
+  const c = await Category.findOne({ slug: v.toLowerCase() }).select('_id');   // الأدمن يشوف حتى الأقسام غير النشطة
+  return c ? c._id : null;
 };
 
-// حالة المخزون اللي بتظهر في الجدول
-const stockStatus = (stock) => (stock > 0 ? 'in_stock' : 'out_of_stock');
+const ref = (c) => c && { id: c._id, name: c.name, slug: c.slug };
 
-// الصف المختصر اللي بيظهر في جدول الداشبورد
+// AdminProduct: الصف اللي بيظهر في جدول الداشبورد
 const toAdminRow = (p) => ({
-  id: p._id,
-  name: p.name,
-  slug: p.slug,
-  sku: p.sku,
-  image: p.images?.[0]?.url,
-  brand: p.brand,
-  category: p.category && { id: p.category._id, name: p.category.name },
-  subcategory: p.subcategory && { id: p.subcategory._id, name: p.subcategory.name },
-  price: p.price,                     
-  discountPrice: p.discountPrice ?? null,  // القيمة المخزّنة زي ما هي
-  finalPrice: getFinalPrice(p),            // السعر الفعلي 
-  stock: p.stock,
-  stockStatus: stockStatus(p.stock),
-  featured: p.featured,
-  isActive: p.isActive,
+  id: p._id, name: p.name, slug: p.slug, sku: p.sku,
+  image: p.images?.[0]?.url, brand: p.brand,
+  category: ref(p.category), subcategory: ref(p.subcategory),
+  price: p.price,                      
+  discountPrice: p.discountPrice ?? null,  
+  finalPrice: getFinalPrice(p),         
+  stock: p.stock, stockStatus: p.stock > 0 ? 'in_stock' : 'out_of_stock',
+  featured: !!p.featured, isActive: p.isActive,
   createdAt: p.createdAt,
 });
 
-// GET /api/admin/products
-// الفرق عن الـ public: بيشوف المنتجات غير النشطة كمان (وممكن يفلتر بيها)، وفيه عدّادات.
-export const adminListProducts = async (req, res, next) => {
-  try {
-    const { q, category, subcategory, isActive, featured, stockStatus: ss, sort, page, limit } =
-      req.valid.query;
+// GET /admin/products
+// الفرق عن الـ public: بيشوف المنتجات غير النشطة كمان، وفيه counts.
+export const adminListProducts = handle(async (req, res) => {
+  const { search, category, subcategory, active, featured, stock, page, limit } = req.valid.query;
+  const none = () => res.json({
+    data: [], meta: pageMeta(0, page, limit), counts: { featured: 0, inStock: 0, outOfStock: 0 },
+  });
 
-    // "base": الفلاتر المشتركة (بحث + قسم + active).
-    // بتتطبق على القائمة وعلى العدّادات الثلاثة.
-    const base = {};
-    if (q) {
-      const rx = new RegExp(escapeRegex(q), 'i');
-      base.$or = [{ name: rx }, { sku: rx }, { brand: rx }];   // الأدمن بيبحث بالـ SKU كمان
-    }
-    if (category) base.category = category;         // هنا بالـ id (من dropdown في الداشبورد)
-    if (subcategory) base.subcategory = subcategory;
-    if (isActive !== undefined) base.isActive = isActive;
+  // base: بحث + قسم + active. بتتطبق على القائمة وعلى العدّادات.
+  const base = {};
+  if (search) {
+    const rx = new RegExp(escapeRegex(search), 'i');
+    base.$or = [{ name: rx }, { sku: rx }, { brand: rx }, { tags: rx }];   // الأدمن بيبحث بالـ SKU كمان
+  }
+  if (category) {
+    const id = await resolveCategory(category);
+    if (!id) return none();
+    base.category = id;
+  }
+  if (subcategory) {
+    const id = await resolveCategory(subcategory);
+    if (!id) return none();
+    base.subcategory = id;
+  }
+  if (active !== undefined) base.isActive = active;
 
-    // "listFilter": base + فلاتر التابات (featured / stockStatus).
-    // بتتطبق على القائمة والـ total بس، ومش على العدّادات.
-    // السبب: لو العدّادات اتأثرت بالتاب المختار، لما تدوس "Out of Stock" باقي التابات هتبقى 0.
-    const listFilter = { ...base };
-    if (featured !== undefined) listFilter.featured = featured;
-    if (ss === 'in_stock') listFilter.stock = { $gt: 0 };
-    if (ss === 'out_of_stock') listFilter.stock = { $lte: 0 };   // $lte: 0 عشان أي stock صفر أو أقل = خلصان
+  // فلاتر التابات (featured / stock): على القائمة والـ total بس، مش على العدّادات.
+  // عشان لما تفلتر "Out of stock" باقي العدّادات ما تبقاش صفر.
+  const listFilter = { ...base };
+  if (featured !== undefined) listFilter.featured = featured;
+  if (stock === 'in') listFilter.stock = { $gt: 0 };
+  if (stock === 'out') listFilter.stock = { $lte: 0 };
 
-    // 5 queries في نفس الوقت: القائمة + total + العدّادات (Featured / In Stock / Out of Stock)
-    // .select('-reviews'): مصفوفة التقييمات مش بتظهر في الجدول
-    const [items, total, featuredCount, inStockCount, outOfStockCount] = await Promise.all([
-      Product.find(listFilter)
-        .select('-reviews')
-        .populate('category subcategory', 'name slug')
-        .sort(ADMIN_SORTS[sort])
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean(),
-      Product.countDocuments(listFilter),
-      Product.countDocuments({ ...base, featured: true }),
-      Product.countDocuments({ ...base, stock: { $gt: 0 } }),
-      Product.countDocuments({ ...base, stock: { $lte: 0 } }),
-    ]);
+  const [items, total, featuredCount, inStockCount, outOfStockCount] = await Promise.all([
+    Product.find(listFilter).select('-reviews').populate('category subcategory', 'name slug')
+      .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Product.countDocuments(listFilter),                                  // total المفلتر
+    Product.countDocuments({ ...base, featured: true }),
+    Product.countDocuments({ ...base, stock: { $gt: 0 } }),
+    Product.countDocuments({ ...base, stock: { $lte: 0 } }),
+  ]);
 
-    res.json({
-      data: items.map(toAdminRow),
-      meta: { total, page, limit, totalPages: Math.ceil(total / limit), hasNext: page * limit < total },
-      counts: { featured: featuredCount, inStock: inStockCount, outOfStock: outOfStockCount },
-    });
-  } catch (err) { next(err); }
-};
+  res.json({
+    data: items.map(toAdminRow),
+    meta: pageMeta(total, page, limit),
+    counts: { featured: featuredCount, inStock: inStockCount, outOfStock: outOfStockCount },
+  });
+});
 
-// GET /api/admin/products/:id
-// تفاصيل كاملة (detail projection) بما فيها المنتجات غير النشطة وبيانات اللي أنشأ المنتج
-export const adminGetProduct = async (req, res, next) => {
-  try {
-    const p = await Product.findById(req.valid.params.id)
-      .select('-reviews')
-      .populate('category subcategory', 'name slug')
-      .populate('createdBy', 'name email') 
-      .lean();
+// GET /admin/products/:productId : تفاصيل كاملة، بما فيها غير النشط
+export const adminGetProduct = handle(async (req, res) => {
+  const p = await Product.findById(req.valid.params.productId)
+    .select('-reviews').populate('category subcategory', 'name slug')
+    .populate('createdBy', 'username email').lean();
+  if (!p) throw httpError(404, 'NOT_FOUND', 'Product not found');
 
-    if (!p) return res.status(404).json({ status: 'fail', message: 'Product not found' });
-
-    res.json({
-      data: {
-        ...toAdminRow(p),
-        shortDescription: p.shortDescription,
-        description: p.description,
-        images: p.images,
-        tags: p.tags,
-        metadata: p.metadata,
-        rating: { average: p.averageRating, count: p.numReviews }, 
-        createdBy: p.createdBy,
-        updatedAt: p.updatedAt,
-      },
-    });
-  } catch (err) { next(err); }
-};
+  res.json({
+    data: {
+      ...toAdminRow(p),
+      shortDescription: p.shortDescription, description: p.description,
+      images: p.images, tags: p.tags, metadata: p.metadata,
+      rating: { average: p.averageRating ?? 0, count: p.numReviews ?? 0 },
+      createdBy: p.createdBy, updatedAt: p.updatedAt,
+    },
+  });
+});

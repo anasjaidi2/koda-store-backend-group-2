@@ -59,18 +59,14 @@ export const idParamSchema = Joi.object({
   id: Joi.string().hex().length(24).required(),
 });
 
-// الفرق عن الـ public: القسم بالـ id (من dropdown في الداشبورد)،
-// وفي فلتر isActive و stockStatus، وlimit أكبر.
+// GET /admin/products : الأسماء حسب العقد. الفلاتر الاختيارية: active / featured / stock
 export const adminListQuerySchema = Joi.object({
-  q: Joi.string().trim().max(100),
-  category: Joi.string().hex().length(24),
-  subcategory: Joi.string().hex().length(24),
-  isActive: Joi.boolean(),
+  search: Joi.string().trim().max(100),
+  category: Joi.string().trim().max(100),      // id أو slug
+  subcategory: Joi.string().trim().max(100),   // id أو slug
+  active: Joi.boolean(),
   featured: Joi.boolean(),
-  stockStatus: Joi.string().valid('in_stock', 'out_of_stock'),
-  sort: Joi.string()
-    .valid('newest', 'oldest', 'price_asc', 'price_desc', 'name_asc', 'stock_asc')
-    .default('newest'),
+  stock: Joi.string().valid('in', 'out'),
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).max(100).default(20),
 });

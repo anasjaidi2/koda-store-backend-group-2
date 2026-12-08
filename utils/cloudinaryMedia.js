@@ -10,7 +10,7 @@ const hasCloudinaryConfig = () =>
 const ensureCloudinaryConfigured = () => {
   if (!hasCloudinaryConfig()) {
     const err = new Error('Media upload service is not configured');
-    err.statusCode = 503;
+    err.status = 503;
     err.code = 'MEDIA_SERVICE_UNAVAILABLE';
     throw err;
   }
@@ -32,7 +32,7 @@ const uploadSingleBuffer = (buffer, folder = 'koda-store/products') =>
       (error, result) => {
         if (error || !result) {
           const uploadErr = new Error('Failed to upload image to cloud storage');
-          uploadErr.statusCode = 502;
+          uploadErr.status = 502;
           uploadErr.code = 'CLOUDINARY_UPLOAD_FAILED';
           return reject(uploadErr);
         }
@@ -67,7 +67,9 @@ export const uploadProductImages = async (files = [], folder = 'koda-store/produ
       uploaded.push(item);
     } catch (err) {
       if (uploaded.length > 0) {
-        await deleteProductImagesFromCloudinary(uploaded).catch(() => {});
+        await deleteProductImagesFromCloudinary(uploaded).catch((cleanupError) => {
+          console.error('Unable to remove partially uploaded product images:', cleanupError.failedPublicIds || cleanupError.message);
+        });
       }
       throw err;
     }
@@ -80,25 +82,19 @@ export const deleteProductImagesFromCloudinary = async (images = []) => {
     return;
   }
 
-  // في حال عدم ضبط بيانات Cloudinary في بيئة الاختبار العامة، لا نعطل الحذف
-  if (!hasCloudinaryConfig()) {
-    return;
-  }
-
-  ensureCloudinaryConfigured();
-
   const publicIds = images
     .map((img) => img?.public_id)
     .filter((id) => typeof id === 'string' && id.trim().length > 0);
 
   if (publicIds.length === 0) return;
+  ensureCloudinaryConfigured();
 
   const results = await Promise.allSettled(publicIds.map((publicId) => destroySingleImage(publicId)));
   const failedIds = publicIds.filter((_, idx) => results[idx].status === 'rejected');
 
   if (failedIds.length > 0) {
     const deleteErr = new Error('Failed to delete product images from cloud storage');
-    deleteErr.statusCode = 502;
+    deleteErr.status = 502;
     deleteErr.code = 'CLOUDINARY_DELETE_FAILED';
     deleteErr.failedPublicIds = failedIds;
     throw deleteErr;

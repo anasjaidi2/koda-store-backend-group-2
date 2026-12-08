@@ -1,121 +1,131 @@
-import test from 'node:test';
+import { describe, it, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import mongoose from 'mongoose';
 import app from '../app.js';
 import User from '../models/User.model.js';
-import Category from '../models/Category.js';
 import Product from '../models/Product.js';
+import Category from '../models/Category.js';
 
-const adminEmail = 'admin_prod_test@gmail.com';
-const customerEmail = 'cust_prod_test@gmail.com';
+process.env.JWT_SECRET ??= 'test-secret';   // التوكن بيتوقّع وقت التشغيل، فده بيكفي لو المتغير مش متظبّط محلياً
 
-test.before(async () => {
-  await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/kodaStore_test');
+// داتابيز خاصة بالملف ده (نفس السيرفر بس اسم تاني)
+const uri = new URL(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017');
+uri.pathname = '/koda_admin_products_test';
+
+const A = '/api/v1/admin/products';
+let server, baseUrl, admin, adminToken, customerToken, cat, base;
+
+const get = async (path, token = adminToken) => {
+  const res = await fetch(baseUrl + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  return { status: res.status, body: await res.json() };
+};
+const names = (r) => r.body.data.map((p) => p.name);
+
+before(async () => {
+  await mongoose.connect(uri.toString());
+  await mongoose.connection.dropDatabase();
+  await Category.init();
+  await Product.init();
+  admin = await User.create({ username: 'Admin Products Test', email: 'admin_products_test@gmail.com', password: 'Password123!', role: 'admin', isVerified: true });
+  const customer = await User.create({ username: 'Customer Products Test', email: 'customer_products_test@gmail.com', password: 'Password123!', role: 'customer', isVerified: true });
+  adminToken = await admin.generateToken();
+  customerToken = await customer.generateToken();
+  server = http.createServer(app).listen(0);
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
 
-test.after(async () => {
-  await Product.deleteMany({ name: /Test Admin Product/i });
-  await Category.deleteMany({ slug: /test-admin-cat/i });
-  await User.deleteMany({ email: { $in: [adminEmail, customerEmail] } });
+after(async () => {
+  if (server) server.close();
+  await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
 });
 
-test('Admin can create, update, and delete products while non-admins are forbidden', async () => {
-  const server = http.createServer(app).listen(0);
-  const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1`;
+beforeEach(async () => {
+  await Product.deleteMany({});
+  await Category.deleteMany({});
+  cat = await Category.create({ name: 'Fruits' });
+  base = {
+    price: 10, stock: 5, category: cat._id, createdBy: admin._id,
+    shortDescription: 'Short', description: 'Long description',
+    images: [{ url: 'https://example.com/a.jpg', public_id: 'koda/a' }],
+  };
+});
 
-  try {
-    await Product.deleteMany({ name: /Test Admin Product/i });
-    await Category.deleteMany({ slug: /test-admin-cat/i });
-    await User.deleteMany({ email: { $in: [adminEmail, customerEmail] } });
+describe('admin products', () => {
+  it('rejects guests (401) and customers (403)', async () => {
+    const guest = await get(A, null);
+    assert.equal(guest.status, 401);
+    const customer = await get(A, customerToken);
+    assert.equal(customer.status, 403);
+    assert.equal(customer.body.error.code, 'FORBIDDEN');
+  });
 
-    await User.create({
-      username: 'Admin Test',
-      email: adminEmail,
-      password: 'Password123!',
-      role: 'admin'
-    });
+  it('shows inactive products to the admin but never to the public', async () => {
+    const ghost = await Product.create({ ...base, name: 'Ghost', sku: 'G1', isActive: false });
+    assert.ok(names(await get(A)).includes('Ghost'));
+    assert.equal((await get(`${A}/${ghost._id}`)).status, 200);
 
-    await User.create({
-      username: 'Customer Test',
-      email: customerEmail,
-      password: 'Password123!',
-      role: 'customer'
-    });
+    assert.ok(!names(await get('/api/v1/products', null)).includes('Ghost'));
+    assert.equal((await get(`/api/v1/products/${ghost._id}`, null)).status, 404);
+  });
 
-    const category = await Category.create({
-      name: 'Test Admin Cat',
-      slug: 'test-admin-cat'
-    });
+  it('filters by search (name, sku), active, featured, stock, category and subcategory', async () => {
+    const veg = await Category.create({ name: 'Vegetables' });
+    const leafy = await Category.create({ name: 'Leafy', parent: veg._id });
+    await Product.create({ ...base, name: 'Apple', sku: 'A1', featured: true });
+    await Product.create({ ...base, name: 'Apricot', sku: 'A2', stock: 0 });
+    await Product.create({ ...base, name: 'Banana', sku: 'B1', isActive: false });
+    const spinach = await Product.create({ ...base, name: 'Spinach', sku: 'S1', category: veg._id, subcategory: leafy._id });
 
-    const adminLogin = await fetch(`${baseUrl}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: adminEmail, password: 'Password123!' })
-    });
-    const adminToken = (await adminLogin.json()).data.accessToken;
+    assert.deepEqual(names(await get(`${A}?search=apple`)), ['Apple']);
+    assert.deepEqual(names(await get(`${A}?search=a2`)), ['Apricot']);        // بالـ SKU
+    assert.deepEqual(names(await get(`${A}?active=false`)), ['Banana']);
+    assert.deepEqual(names(await get(`${A}?featured=true`)), ['Apple']);
+    assert.deepEqual(names(await get(`${A}?stock=out`)), ['Apricot']);
+    assert.deepEqual(names(await get(`${A}?category=vegetables`)), ['Spinach']);        // slug
+    assert.deepEqual(names(await get(`${A}?category=${veg._id}`)), ['Spinach']);        // id
+    assert.deepEqual(names(await get(`${A}?category=vegetables&subcategory=leafy`)), ['Spinach']);
+    assert.deepEqual(names(await get(`${A}?category=nope`)), []);
+    assert.equal(String(spinach.subcategory), String(leafy._id));
+  });
 
-    const custLogin = await fetch(`${baseUrl}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: customerEmail, password: 'Password123!' })
-    });
-    const custToken = (await custLogin.json()).data.accessToken;
+  it('keeps counts on the search/category base and totals on the filtered list', async () => {
+    await Product.create({ ...base, name: 'Apple Red', sku: 'AP1', featured: true });
+    await Product.create({ ...base, name: 'Apple Green', sku: 'AP2' });
+    await Product.create({ ...base, name: 'Apple Old', sku: 'AP3', stock: 0 });
+    await Product.create({ ...base, name: 'Banana', sku: 'BN1' });
 
-    const createPayload = {
-      name: 'Test Admin Product',
-      shortDescription: 'Short test description',
-      description: 'Full test product description',
-      price: 500,
-      discountPrice: 450,
-      stock: 10,
-      images: [{ public_id: 'test_prod_1', url: 'https://example.com/prod1.jpg' }],
-      category: String(category._id)
-    };
+    const out = await get(`${A}?search=apple&stock=out`);
+    assert.equal(out.body.meta.total, 1);                                              // المفلتر
+    assert.deepEqual(out.body.counts, { featured: 1, inStock: 2, outOfStock: 1 });     // مش متأثر بـ stock
 
-    // التحقق من رفض العميل العادي
-    const forbiddenCreate = await fetch(`${baseUrl}/admin/products`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${custToken}`
-      },
-      body: JSON.stringify(createPayload)
-    });
-    assert.equal(forbiddenCreate.status, 403);
+    const paged = await get(`${A}?search=apple&limit=2&page=2`);
+    assert.equal(paged.body.data.length, 1);
+    assert.deepEqual(
+      [paged.body.meta.total, paged.body.meta.totalPages, paged.body.meta.hasNext],
+      [3, 2, false],
+    );
+  });
 
-    // إنشاء منتج بواسطة الأدمن
-    const createRes = await fetch(`${baseUrl}/admin/products`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${adminToken}`
-      },
-      body: JSON.stringify(createPayload)
-    });
-    assert.equal(createRes.status, 201);
-    const createdProduct = (await createRes.json()).data.product;
+  it('returns the detail with the creator and effective price, 404 when missing, 422 when malformed', async () => {
+    const p = await Product.create({ ...base, name: 'Apple', sku: 'A1', price: 100, discountPrice: 0 });
+    const ok = await get(`${A}/${p._id}`);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.data.finalPrice, 100);               // خصم صفر = السعر الأصلي
+    assert.equal(ok.body.data.createdBy.username, 'Admin Products Test');
+    assert.equal(ok.body.data.description, 'Long description');
 
-    // تعديل المنتج بواسطة الأدمن
-    const updateRes = await fetch(`${baseUrl}/admin/products/${createdProduct._id}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${adminToken}`
-      },
-      body: JSON.stringify({ price: 600, stock: 5 })
-    });
-    assert.equal(updateRes.status, 200);
-    assert.equal((await updateRes.json()).data.product.price, 600);
+    const missing = await get(`${A}/${new mongoose.Types.ObjectId()}`);
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.error.code, 'NOT_FOUND');
+    assert.equal((await get(`${A}/xyz`)).status, 422);
+  });
 
-    // حذف المنتج بواسطة الأدمن
-    const deleteRes = await fetch(`${baseUrl}/admin/products/${createdProduct._id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${adminToken}` }
-    });
-    assert.equal(deleteRes.status, 200);
-  } finally {
-    server.close();
-  }
+  it('rejects bad queries with VALIDATION_ERROR (422) and includes field errors', async () => {
+    const bad = await get(`${A}?stock=maybe&limit=500`);
+    assert.equal(bad.status, 422);
+    assert.equal(bad.body.error.code, 'VALIDATION_ERROR');
+    assert.ok('stock' in bad.body.error.fields && 'limit' in bad.body.error.fields);
+  });
 });

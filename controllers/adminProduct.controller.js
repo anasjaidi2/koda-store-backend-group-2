@@ -1,41 +1,102 @@
-import Product from '../models/Product.js';
-import { getFinalPrice } from '../utils/pricing.js';
 import { createProductSchema, idParamSchema } from '../validation/product.validator.js';
-import {
-  uploadProductImages,
-  deleteProductImagesFromCloudinary
-} from '../utils/cloudinaryMedia.js';
+import { uploadProductImages, deleteProductImagesFromCloudinary } from '../utils/cloudinaryMedia.js';
+import Product from '../models/Product.js';
+import Category from '../models/Category.js';
+import { getFinalPrice } from '../utils/pricing.js';
+import { httpError } from '../utils/httpError.js';
 
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const handle = (fn) => (req, res, next) => fn(req, res, next).catch(next);
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // حماية من regex injection
+const pageMeta = (total, page, limit) =>
+  ({ total, page, limit, totalPages: Math.ceil(total / limit), hasNext: page * limit < total });
 
-const ADMIN_SORTS = {
-  newest: { createdAt: -1, _id: -1 },
-  oldest: { createdAt: 1, _id: 1 },
-  price_asc: { price: 1, _id: 1 },
-  price_desc: { price: -1, _id: 1 },
-  name_asc: { name: 1, _id: 1 },
-  stock_asc: { stock: 1, _id: 1 },
+// category/subcategory ممكن ييجوا كـ id (من dropdown) أو slug. بنرجّع الـ id أو null لو القسم مش موجود.
+const resolveCategory = async (v) => {
+  if (/^[a-f\d]{24}$/i.test(v)) return v;
+  const c = await Category.findOne({ slug: v.toLowerCase() }).select('_id');   // الأدمن يشوف حتى الأقسام غير النشطة
+  return c ? c._id : null;
 };
 
-const stockStatus = (stock) => (stock > 0 ? 'in_stock' : 'out_of_stock');
+const ref = (c) => c && { id: c._id, name: c.name, slug: c.slug };
 
+// AdminProduct: الصف اللي بيظهر في جدول الداشبورد
 const toAdminRow = (p) => ({
-  id: p._id,
-  name: p.name,
-  slug: p.slug,
-  sku: p.sku,
-  image: p.images?.[0]?.url,
-  brand: p.brand,
-  category: p.category && { id: p.category._id, name: p.category.name },
-  subcategory: p.subcategory && { id: p.subcategory._id, name: p.subcategory.name },
-  price: p.price,
-  discountPrice: p.discountPrice ?? null,
-  finalPrice: getFinalPrice(p),
-  stock: p.stock,
-  stockStatus: stockStatus(p.stock),
-  featured: p.featured,
-  isActive: p.isActive,
+  id: p._id, name: p.name, slug: p.slug, sku: p.sku,
+  image: p.images?.[0]?.url, brand: p.brand,
+  category: ref(p.category), subcategory: ref(p.subcategory),
+  price: p.price,                      
+  discountPrice: p.discountPrice ?? null,  
+  finalPrice: getFinalPrice(p),         
+  stock: p.stock, stockStatus: p.stock > 0 ? 'in_stock' : 'out_of_stock',
+  featured: !!p.featured, isActive: p.isActive,
   createdAt: p.createdAt,
+});
+
+// GET /admin/products
+// الفرق عن الـ public: بيشوف المنتجات غير النشطة كمان، وفيه counts.
+export const adminListProducts = handle(async (req, res) => {
+  const { search, category, subcategory, active, featured, stock, page, limit } = req.valid.query;
+  const none = () => res.json({
+    data: [], meta: pageMeta(0, page, limit), counts: { featured: 0, inStock: 0, outOfStock: 0 },
+  });
+
+  // base: بحث + قسم + active. بتتطبق على القائمة وعلى العدّادات.
+  const base = {};
+  if (search) {
+    const rx = new RegExp(escapeRegex(search), 'i');
+    base.$or = [{ name: rx }, { sku: rx }, { brand: rx }, { tags: rx }];   // الأدمن بيبحث بالـ SKU كمان
+  }
+  if (category) {
+    const id = await resolveCategory(category);
+    if (!id) return none();
+    base.category = id;
+  }
+  if (subcategory) {
+    const id = await resolveCategory(subcategory);
+    if (!id) return none();
+    base.subcategory = id;
+  }
+  if (active !== undefined) base.isActive = active;
+
+  // فلاتر التابات (featured / stock): على القائمة والـ total بس، مش على العدّادات.
+  // عشان لما تفلتر "Out of stock" باقي العدّادات ما تبقاش صفر.
+  const listFilter = { ...base };
+  if (featured !== undefined) listFilter.featured = featured;
+  if (stock === 'in') listFilter.stock = { $gt: 0 };
+  if (stock === 'out') listFilter.stock = { $lte: 0 };
+
+  const [items, total, featuredCount, inStockCount, outOfStockCount] = await Promise.all([
+    Product.find(listFilter).select('-reviews').populate('category subcategory', 'name slug')
+      .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Product.countDocuments(listFilter),                                  // total المفلتر
+    Product.countDocuments({ ...base, featured: true }),
+    Product.countDocuments({ ...base, stock: { $gt: 0 } }),
+    Product.countDocuments({ ...base, stock: { $lte: 0 } }),
+  ]);
+
+  res.json({
+    data: items.map(toAdminRow),
+    meta: pageMeta(total, page, limit),
+    counts: { featured: featuredCount, inStock: inStockCount, outOfStock: outOfStockCount },
+  });
+});
+
+// GET /admin/products/:productId : تفاصيل كاملة، بما فيها غير النشط
+export const adminGetProduct = handle(async (req, res) => {
+  const p = await Product.findById(req.valid.params.productId)
+    .select('-reviews').populate('category subcategory', 'name slug')
+    .populate('createdBy', 'username email').lean();
+  if (!p) throw httpError(404, 'NOT_FOUND', 'Product not found');
+
+  res.json({
+    data: {
+      ...toAdminRow(p),
+      shortDescription: p.shortDescription, description: p.description,
+      images: p.images, tags: p.tags, metadata: p.metadata,
+      rating: { average: p.averageRating ?? 0, count: p.numReviews ?? 0 },
+      createdBy: p.createdBy, updatedAt: p.updatedAt,
+    },
+  });
 });
 
 const parseRemoveImageIds = (rawIds) => {
@@ -73,87 +134,15 @@ const parseJsonArrayField = (rawValue) => {
 };
 
 // مخطط تحديث جزئي لا يفرض قيماً افتراضية على الحقول غير المرسلة
-const buildUpdateProductSchema = () => {
-  const keys = Object.keys(createProductSchema.describe().keys);
-  return createProductSchema
-    .fork(keys, (schema) => schema.optional())
-    .prefs({ noDefaults: true });
-};
+const updateProductSchema = createProductSchema
+  .fork(Object.keys(createProductSchema.describe().keys), (schema) => schema.optional())
+  .prefs({ noDefaults: true });
 
 const cleanupUploadedImages = async (uploadedImages) => {
   if (!Array.isArray(uploadedImages) || uploadedImages.length === 0) return;
-  await deleteProductImagesFromCloudinary(uploadedImages).catch(() => {});
-};
-
-export const adminListProducts = async (req, res, next) => {
-  try {
-    const { q, category, subcategory, isActive, featured, stockStatus: ss, sort, page, limit } =
-      req.valid.query;
-
-    const base = {};
-    if (q) {
-      const rx = new RegExp(escapeRegex(q), 'i');
-      base.$or = [{ name: rx }, { sku: rx }, { brand: rx }];
-    }
-    if (category) base.category = category;
-    if (subcategory) base.subcategory = subcategory;
-    if (isActive !== undefined) base.isActive = isActive;
-
-    const listFilter = { ...base };
-    if (featured !== undefined) listFilter.featured = featured;
-    if (ss === 'in_stock') listFilter.stock = { $gt: 0 };
-    if (ss === 'out_of_stock') listFilter.stock = { $lte: 0 };
-
-    const [items, total, featuredCount, inStockCount, outOfStockCount] = await Promise.all([
-      Product.find(listFilter)
-        .select('-reviews')
-        .populate('category subcategory', 'name slug')
-        .sort(ADMIN_SORTS[sort])
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean(),
-      Product.countDocuments(listFilter),
-      Product.countDocuments({ ...base, featured: true }),
-      Product.countDocuments({ ...base, stock: { $gt: 0 } }),
-      Product.countDocuments({ ...base, stock: { $lte: 0 } }),
-    ]);
-
-    res.json({
-      data: items.map(toAdminRow),
-      meta: { total, page, limit, totalPages: Math.ceil(total / limit), hasNext: page * limit < total },
-      counts: { featured: featuredCount, inStock: inStockCount, outOfStock: outOfStockCount },
-    });
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const adminGetProduct = async (req, res, next) => {
-  try {
-    const p = await Product.findById(req.valid.params.id)
-      .select('-reviews')
-      .populate('category subcategory', 'name slug')
-      .populate('createdBy', 'name email')
-      .lean();
-
-    if (!p) return res.status(404).json({ status: 'fail', message: 'Product not found' });
-
-    res.json({
-      data: {
-        ...toAdminRow(p),
-        shortDescription: p.shortDescription,
-        description: p.description,
-        images: p.images,
-        tags: p.tags,
-        metadata: p.metadata,
-        rating: { average: p.averageRating, count: p.numReviews },
-        createdBy: p.createdBy,
-        updatedAt: p.updatedAt,
-      },
-    });
-  } catch (err) {
-    next(err);
-  }
+  await deleteProductImagesFromCloudinary(uploadedImages).catch((error) => {
+    console.error('Unable to remove uncommitted product images:', error.failedPublicIds || error.message);
+  });
 };
 
 export const adminCreateProduct = async (req, res, next) => {
@@ -192,6 +181,9 @@ export const adminCreateProduct = async (req, res, next) => {
     return res.status(201).json({ data: { product } });
   } catch (err) {
     await cleanupUploadedImages(uploadedImages);
+    if (err.name === 'ValidationError') {
+      return next(httpError(422, 'VALIDATION_ERROR', 'Invalid product data'));
+    }
     return next(err);
   }
 };
@@ -219,7 +211,6 @@ export const adminUpdateProduct = async (req, res, next) => {
 
     const previousImages = Array.isArray(product.images) ? [...product.images] : [];
     const removeIdSet = new Set(removeIds);
-    const imagesToDelete = previousImages.filter((img) => removeIdSet.has(img.public_id));
 
     let nextImages = previousImages.filter((img) => !removeIdSet.has(img.public_id));
     if (Array.isArray(normalizedBody.images)) {
@@ -237,7 +228,11 @@ export const adminUpdateProduct = async (req, res, next) => {
       normalizedBody.images = nextImages;
     }
 
-    const { error, value } = buildUpdateProductSchema().validate(normalizedBody, {
+    const fieldsToValidate = { ...normalizedBody };
+    if (fieldsToValidate.discountPrice !== undefined && fieldsToValidate.price === undefined) {
+      fieldsToValidate.price = product.price;
+    }
+    const { error, value } = updateProductSchema.validate(fieldsToValidate, {
       abortEarly: false
     });
 
@@ -252,24 +247,41 @@ export const adminUpdateProduct = async (req, res, next) => {
       });
     }
 
-    Object.assign(product, value);
+    if (normalizedBody.price === undefined) delete value.price;
+    if ((value.discountPrice ?? product.discountPrice) > (value.price ?? product.price)) {
+      await cleanupUploadedImages(uploadedImages);
+      return res.status(422).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Discount price cannot exceed price' }
+      });
+    }
+
+    Object.assign(product, Object.fromEntries(
+      Object.entries(value).filter(([, field]) => field !== undefined)
+    ));
     await product.save();
+    // New uploads now belong to the saved product, even if old media cleanup fails.
+    uploadedImages = [];
 
-    const finalImageIds = new Set((product.images || []).map((img) => img.public_id));
-    const orphanedImages = [
-      ...imagesToDelete,
-      ...previousImages.filter(
-        (img) => !finalImageIds.has(img.public_id) && !imagesToDelete.some((d) => d.public_id === img.public_id)
-      )
-    ];
+    const finalImageIds = new Set(product.images.map((img) => img.public_id));
+    const orphanedImages = previousImages.filter((img) => !finalImageIds.has(img.public_id));
 
-    if (orphanedImages.length > 0) {
+    try {
       await deleteProductImagesFromCloudinary(orphanedImages);
+    } catch (error) {
+      const failedPublicIds = error.failedPublicIds || orphanedImages.map((img) => img.public_id);
+      console.error('Unable to remove replaced product images:', failedPublicIds);
+      return res.status(200).json({
+        data: { product },
+        warnings: [{ code: 'CLOUDINARY_DELETE_FAILED', failedPublicIds }]
+      });
     }
 
     return res.status(200).json({ data: { product } });
   } catch (err) {
     await cleanupUploadedImages(uploadedImages);
+    if (err.name === 'ValidationError') {
+      return next(httpError(422, 'VALIDATION_ERROR', 'Invalid product data'));
+    }
     return next(err);
   }
 };
@@ -301,6 +313,9 @@ export const adminDeleteProduct = async (req, res, next) => {
     await product.deleteOne();
     return res.status(200).json({ data: { deleted: true, id: product._id } });
   } catch (err) {
+    if (err.name === 'ValidationError') {
+      return next(httpError(422, 'VALIDATION_ERROR', 'Invalid product data'));
+    }
     return next(err);
   }
 };

@@ -1,4 +1,5 @@
 import mongoose from "mongoose"
+import { calculatePricing } from "../utils/pricing.js";
 const CartItemSchema = mongoose.Schema({
     product: {
         type: mongoose.Schema.Types.ObjectId,
@@ -65,39 +66,38 @@ const cartSchema = new mongoose.Schema({
 })
 
 
+
+// Shared pricing calculation
+cartSchema.virtual("pricing").get(function () {
+    return calculatePricing(this.items, this.coupon);
+});
+
 // Subtotal
 cartSchema.virtual("subtotal").get(function () {
-    return this.items.reduce((sum, item) => {
-        return sum + (item.price * item.quantity);
-    }, 0);
+    return this.pricing.subtotal;
 });
 
+// Shipping Fee
+cartSchema.virtual("shippingFee").get(function () {
+    return this.pricing.shippingFee;
+});
 
-// Discount Amount
+// VAT (14%)
+cartSchema.virtual("tax").get(function () {
+    return this.pricing.tax;
+});
+
+// Coupon Discount
 cartSchema.virtual("discountAmount").get(function () {
-    if (!this.coupon) return 0;
-
-    const { discountType, discountValue } = this.coupon;
-
-    if (discountType === "percentage") {
-        return this.subtotal * (discountValue / 100);
-    }
-
-    if (discountType === "fixed") {
-        return Math.min(discountValue, this.subtotal);
-    }
-
-    return 0;
+    return this.pricing.discountAmount;
 });
-
 
 // Total
 cartSchema.virtual("total").get(function () {
-    return Math.max(0, this.subtotal - this.discountAmount);
+    return this.pricing.total;
 });
 
-
-//  Item Count
+// Item Count
 cartSchema.virtual("itemCount").get(function () {
     return this.items.reduce((count, item) => {
         return count + item.quantity;

@@ -1,0 +1,25 @@
+import { Router } from 'express';
+import { auth, adminOnly } from '../middleware/auth.middleware.js';
+import { validate } from '../middleware/validate.middleware.js';
+import {
+  adminIdParams, adminOrderListQuery, adminOrderUpdateBody, adminUserCreateBody, adminUserListQuery, adminUserUpdateBody,
+} from '../validation/adminManagement.validator.js';
+import {
+  createUser, deleteUser, getOrder, getUser, listOrders, listUsers, updateOrderStatus, updateUser,
+} from '../controllers/adminManagement.controller.js';
+
+const router = Router();
+const handle = (action) => (req, res, next) => action(req, res, next).catch(next);
+const id = validate(adminIdParams, 'params');
+
+router.get('/users', auth, adminOnly, validate(adminUserListQuery), handle(listUsers));
+router.post('/users', auth, adminOnly, validate(adminUserCreateBody, 'body'), handle(createUser));
+router.get('/users/:id', auth, adminOnly, id, handle(getUser));
+router.patch('/users/:id', auth, adminOnly, id, validate(adminUserUpdateBody, 'body'), handle(updateUser));
+router.delete('/users/:id', auth, adminOnly, id, handle(deleteUser));
+router.get('/orders', auth, adminOnly, validate(adminOrderListQuery), handle(listOrders));
+router.get('/orders/:id', auth, adminOnly, id, handle(getOrder));
+
+router.patch('/orders/:id/status', auth, adminOnly, id, validate(adminOrderUpdateBody, 'body'), handle(updateOrderStatus));
+
+export default router;

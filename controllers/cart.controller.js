@@ -35,7 +35,7 @@ const sendError = (res, error) => {
 
     return res.status(status).json({
         error: {
-            code: status === 500 ? 'INTERNAL_SERVER_ERROR' : 'CART_ERROR',
+            code: status === 500 ? 'INTERNAL_SERVER_ERROR' : error.cartCode || 'CART_ERROR',
             message: status === 500 ? 'Something went wrong' : error.message
         }
     });
@@ -53,15 +53,23 @@ export const getCart = async (req, res) => {
     }
 };
 
-// add item
-export const addItem = async (req, res) => {
-    let reservedQuantity = 0;
-    let productId;
-
+const withStockTransaction = async (mutate) => {
+    const session = await mongoose.startSession();
     try {
-        const { productId: requestedProductId, quantity = 1 } = req.body;
+        return await session.withTransaction(() => mutate(session));
+    } finally {
+        await session.endSession();
+    }
+};
 
-        if (!isValidId(requestedProductId)) {
+const cartError = (statusCode, message, cartCode) =>
+    Object.assign(new Error(message), { statusCode, cartCode });
+
+export const addItem = async (req, res) => {
+    try {
+        const { productId, quantity = 1 } = req.body;
+
+        if (!isValidId(productId)) {
             return res.status(400).json({
                 error: { code: 'INVALID_PRODUCT_ID', message: 'Invalid product ID' }
             });
@@ -73,64 +81,42 @@ export const addItem = async (req, res) => {
             });
         }
 
-        productId = requestedProductId;
+        // Ensure the unique cart exists before entering the stock transaction.
+        await getOrCreateCart(req.user._id);
+        const cart = await withStockTransaction(async (session) => {
+            const product = await Product.findOne({ _id: productId, isActive: true }).session(session);
+            if (!product) throw cartError(404, 'Product not found or inactive', 'PRODUCT_NOT_FOUND');
 
-        const product = await Product.findOne({
-            _id: productId,
-            isActive: true
-        });
+            const currentCart = await Cart.findOne({ user: req.user._id }).session(session);
+            const existingItem = currentCart.items.find(
+                item => item.product.toString() === product._id.toString()
+            );
 
-        if (!product) {
-            return res.status(404).json({
-                error: { code: 'PRODUCT_NOT_FOUND', message: 'Product not found or inactive' }
-            });
-        }
+            await reserveStock(product._id, quantity, session);
 
-        const cart = await getOrCreateCart(req.user._id);
-        const existingItem = cart.items.find(
-            item => item.product.toString() === productId
-        );
-
-        await reserveStock(productId, quantity);
-        reservedQuantity = quantity;
-
-        if (existingItem) {
-            existingItem.quantity += quantity;
-        } else {
-            cart.items.push({
-                product: product._id,
-                name: product.name,
-                image: product.images?.[0]?.url || '',
-                price: getFinalPrice(product),
-                quantity
-            });
-        }
-
-        await cart.save();
-
-        return res.status(200).json({
-            message: 'Item added to cart successfully',
-            cart
-        });
-    } catch (error) {
-        // Restore stock if saving the cart failed.
-        if (reservedQuantity > 0 && productId) {
-            try {
-                await releaseStock(productId, reservedQuantity);
-            } catch (rollbackError) {
-                console.error('Stock rollback failed:', rollbackError.message);
+            if (existingItem) {
+                existingItem.quantity += quantity;
+            } else {
+                currentCart.items.push({
+                    product: product._id,
+                    name: product.name,
+                    image: product.images?.[0]?.url || '',
+                    price: getFinalPrice(product),
+                    quantity
+                });
             }
-        }
+            await currentCart.save({ session });
+            return currentCart;
+        });
 
+        return res.status(200).json({ message: 'Item added to cart successfully', cart });
+    } catch (error) {
         return sendError(res, error);
     }
 };
 
-
 // update item quantity
 export const updateItemQuantity = async (req, res) => {
-    let session;
-
     try {
         const productId = req.params.productId;
         const { quantity } = req.body;
@@ -153,11 +139,7 @@ export const updateItemQuantity = async (req, res) => {
             });
         }
 
-        session = await mongoose.startSession();
-
-        let updatedCart;
-
-        await session.withTransaction(async () => {
+        const updatedCart = await withStockTransaction(async (session) => {
             // Always read the latest cart inside the transaction.
             const cart = await Cart.findOne({
                 user: req.user._id
@@ -171,7 +153,7 @@ export const updateItemQuantity = async (req, res) => {
             }
 
             const item = cart.items.find(
-                item => item.product.toString() === productId
+                item => item.product.toString() === productId.toLowerCase()
             );
 
             if (!item) {
@@ -197,7 +179,7 @@ export const updateItemQuantity = async (req, res) => {
 
             await cart.save({ session });
 
-            updatedCart = cart;
+            return cart;
         });
 
         return res.status(200).json({
@@ -207,112 +189,67 @@ export const updateItemQuantity = async (req, res) => {
 
     } catch (error) {
         return sendError(res, error);
-    } finally {
-        if (session) {
-            await session.endSession();
-        }
     }
 };
 
-// Delete item
-export const removeItem = async (req, res) => {
-    let releasedQuantity = 0;
-    let productId;
-
+const releaseCartStock = async (item, session) => {
     try {
-        productId = req.params.productId;
+        await releaseStock(item.product, item.quantity, session);
+    } catch (error) {
+        if (error.statusCode !== 404) throw error;
+    }
+};
 
+export const removeItem = async (req, res) => {
+    try {
+        const { productId } = req.params;
         if (!isValidId(productId)) {
             return res.status(400).json({
                 error: { code: 'INVALID_PRODUCT_ID', message: 'Invalid product ID' }
             });
         }
 
-        const cart = await Cart.findOne({ user: req.user._id });
+        const cart = await withStockTransaction(async (session) => {
+            const currentCart = await Cart.findOne({ user: req.user._id }).session(session);
+            if (!currentCart) throw cartError(404, 'Cart not found', 'CART_NOT_FOUND');
 
-        if (!cart) {
-            return res.status(404).json({
-                error: { code: 'CART_NOT_FOUND', message: 'Cart not found' }
-            });
-        }
+            const itemIndex = currentCart.items.findIndex(
+                item => item.product.toString() === productId.toLowerCase()
+            );
+            if (itemIndex === -1) throw cartError(404, 'Item not found in cart', 'ITEM_NOT_FOUND');
 
-        const itemIndex = cart.items.findIndex(
-            item => item.product.toString() === productId
-        );
-
-        if (itemIndex === -1) {
-            return res.status(404).json({
-                error: { code: 'ITEM_NOT_FOUND', message: 'Item not found in cart' }
-            });
-        }
-
-        const item = cart.items[itemIndex];
-
-        await releaseStock(productId, item.quantity);
-        releasedQuantity = item.quantity;
-
-        cart.items.splice(itemIndex, 1);
-        await cart.save();
-
-        return res.status(200).json({
-            message: 'Item removed from cart successfully',
-            cart
+            const item = currentCart.items[itemIndex];
+            await releaseCartStock(item, session);
+            currentCart.items.splice(itemIndex, 1);
+            await currentCart.save({ session });
+            return currentCart;
         });
-    } catch (error) {
-        if (releasedQuantity > 0 && productId) {
-            try {
-                await reserveStock(productId, releasedQuantity);
-            } catch (rollbackError) {
-                console.error('Stock rollback failed:', rollbackError.message);
-            }
-        }
 
+        return res.status(200).json({ message: 'Item removed from cart successfully', cart });
+    } catch (error) {
         return sendError(res, error);
     }
 };
 
-// delete cart
 export const clearCart = async (req, res) => {
-    const releasedItems = [];
-
     try {
-        const cart = await Cart.findOne({ user: req.user._id });
+        const cart = await withStockTransaction(async (session) => {
+            const currentCart = await Cart.findOne({ user: req.user._id }).session(session);
+            if (!currentCart || currentCart.items.length === 0) return currentCart;
 
-        if (!cart) {
-            return res.status(200).json({
-                message: 'Cart is already empty',
-                cart: null
-            });
-        }
-
-        for (const item of cart.items) {
-            await releaseStock(item.product, item.quantity);
-            releasedItems.push({
-                productId: item.product,
-                quantity: item.quantity
-            });
-        }
-
-        cart.items = [];
-        await cart.save();
-
-        return res.status(200).json({
-            message: 'Cart cleared successfully',
-            cart
+            for (const item of currentCart.items) await releaseCartStock(item, session);
+            currentCart.items = [];
+            await currentCart.save({ session });
+            return currentCart;
         });
-    } catch (error) {
-        // Restore previously released stock if clearing the cart failed.
-        for (const item of releasedItems) {
-            try {
-                await reserveStock(item.productId, item.quantity);
-            } catch (rollbackError) {
-                console.error('Stock rollback failed:', rollbackError.message);
-            }
-        }
 
+        const message = cart ? 'Cart cleared successfully' : 'Cart is already empty';
+        return res.status(200).json({ message, cart });
+    } catch (error) {
         return sendError(res, error);
     }
 };
+
 // Apply coupon
 export const applyCoupon = async (req, res) => {
     try {

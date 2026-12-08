@@ -58,6 +58,18 @@ const createProduct = () => ({
   images: [{ url: 'test-image.jpg' }]
 });
 
+const mockCartTransaction = (t, cart) => {
+  const session = {
+    withTransaction: async (callback) => callback(),
+    endSession: async () => {},
+  };
+  t.mock.method(mongoose, 'startSession', async () => session);
+  t.mock.method(Cart, 'findOne', () => ({
+    then: (resolve) => Promise.resolve(cart).then(resolve),
+    session: async () => cart,
+  }));
+};
+
 test('getCart', async (t) => {
   await t.test('returns the current user cart', async (t) => {
     const cart = createCart();
@@ -82,8 +94,8 @@ test('addItem', async (t) => {
     const cart = createCart();
     const product = createProduct();
 
-    t.mock.method(Product, 'findOne', async () => product);
-    t.mock.method(Cart, 'findOne', async () => cart);
+    t.mock.method(Product, 'findOne', () => ({ session: async () => product }));
+    mockCartTransaction(t, cart);
 
     const stockUpdate = t.mock.method(
       Product,
@@ -128,8 +140,8 @@ test('addItem', async (t) => {
 
     const product = createProduct();
 
-    t.mock.method(Product, 'findOne', async () => product);
-    t.mock.method(Cart, 'findOne', async () => cart);
+    t.mock.method(Product, 'findOne', () => ({ session: async () => product }));
+    mockCartTransaction(t, cart);
 
     t.mock.method(
       Product,
@@ -166,7 +178,7 @@ test('removeItem', async (t) => {
       }
     ]);
 
-    t.mock.method(Cart, 'findOne', async () => cart);
+    mockCartTransaction(t, cart);
 
     const stockUpdate = t.mock.method(
       Product,
@@ -212,7 +224,7 @@ test('clearCart', async (t) => {
       }
     ]);
 
-    t.mock.method(Cart, 'findOne', async () => cart);
+    mockCartTransaction(t, cart);
 
     const stockUpdate = t.mock.method(
       Product,

@@ -7,7 +7,7 @@ import mongoose from 'mongoose';
 import Product from '../models/Product.js';
 import Cart from '../models/Cart.model.js';
 import Category from '../models/Category.js';
-import { updateItemQuantity } from '../controllers/cart.controller.js';
+import { addItem, clearCart, removeItem, updateItemQuantity } from '../controllers/cart.controller.js';
 
 dns.setServers(['8.8.8.8', '8.8.4.4']);
 
@@ -151,4 +151,44 @@ test('real MongoDB cart concurrency tests', async (t) => {
       assert.equal(updatedProduct.stock, 0);
     }
   );
+
+  const removeRequest = () => ({
+    user: { _id: userId },
+    params: { productId: product._id.toString() },
+  });
+
+  await t.test('simultaneous removals release the reserved quantity once', async () => {
+    const responses = [createResponse(), createResponse()];
+    await Promise.all(responses.map((res) => removeItem(removeRequest(), res)));
+
+    assert.deepEqual(responses.map((res) => res.statusCode).sort(), [200, 404]);
+    assert.equal((await Cart.findOne({ user: userId })).items.length, 0);
+    assert.equal((await Product.findById(product._id)).stock, 2);
+  });
+
+  await t.test('simultaneous additions reserve both units in a single cart line', async () => {
+    const req = () => ({ user: { _id: userId }, body: { productId: product._id.toString(), quantity: 1 } });
+    const responses = [createResponse(), createResponse()];
+    await Promise.all(responses.map((res) => addItem(req(), res)));
+
+    assert.deepEqual(responses.map((res) => res.statusCode), [200, 200]);
+    const cart = await Cart.findOne({ user: userId });
+    assert.equal(cart.items.length, 1);
+    assert.equal(cart.items[0].quantity, 2);
+    assert.equal((await Product.findById(product._id)).stock, 0);
+  });
+
+  await t.test('clearing the cart while removing an item releases stock once', async () => {
+    const clear = createResponse();
+    const remove = createResponse();
+    await Promise.all([
+      clearCart({ user: { _id: userId } }, clear),
+      removeItem(removeRequest(), remove),
+    ]);
+
+    assert.equal(clear.statusCode, 200);
+    assert.ok([200, 404].includes(remove.statusCode));
+    assert.equal((await Cart.findOne({ user: userId })).items.length, 0);
+    assert.equal((await Product.findById(product._id)).stock, 2);
+  });
 });

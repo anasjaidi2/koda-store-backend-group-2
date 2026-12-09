@@ -11,8 +11,8 @@ import wishlistRouter from './routes/wishlist.routes.js';
 import productRouter from './routes/product.routes.js';
 import categoryRouter from './routes/category.routes.js';
 import adminProductRouter from './routes/adminProduct.routes.js';
-
 import adminManagementRouter from './routes/adminManagement.routes.js';
+import customerOrderRouter from './routes/customerOrder.routes.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -31,7 +31,7 @@ app.use('/api/v1/products', productRouter);
 app.use('/api/v1/categories', categoryRouter);
 app.use('/api/v1/admin/products', adminProductRouter);
 app.use('/api/v1/admin', adminManagementRouter);
-
+app.use('/api/v1/orders', customerOrderRouter);
 
 app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));
 app.use(errorMiddleware);

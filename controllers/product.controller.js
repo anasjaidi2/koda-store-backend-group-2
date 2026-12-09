@@ -1,150 +1,138 @@
 import Product from '../models/Product.js';
 import Category from '../models/Category.js';
 import { hasDiscount, getFinalPrice, getDiscountPercent } from '../utils/pricing.js';
+import { httpError } from '../utils/httpError.js';
 
-// بتحوّل الرموز الخاصة في الـ regex لنص عادي، عشان اللي يكتب "a.*" في البحث
-// ميتفسرش كـ regex (حماية من regex injection)
-const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// أي خطأ في handler بيروح لـ error.middleware (شغّال على أي نسخة Express)
+const handle = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
-// الترتيب الثابت (deterministic): دايماً بنضيف _id في الآخر.
-const SORTS = {
-  newest:      { createdAt: -1, _id: -1 },
-  price_asc:   { price: 1, _id: 1 },
-  price_desc:  { price: -1, _id: -1 },
-  name_asc:    { name: 1, _id: 1 },
-  rating_desc: { averageRating: -1, numReviews: -1, _id: 1 },
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // حماية من regex injection
+
+const pageMeta = (total, page, limit) =>
+  ({ total, page, limit, totalPages: Math.ceil(total / limit), hasNext: page * limit < total });
+
+// السعر الفعلي داخل الـ aggregation: نفس قاعدة utils/pricing.js (الخصم لازم > 0 و < price)
+const EFFECTIVE_PRICE = {
+  $cond: [{ $and: [{ $gt: ['$discountPrice', 0] }, { $lt: ['$discountPrice', '$price'] }] }, '$discountPrice', '$price'],
 };
 
-// الشكل اللي العميل بيشوفه. بنختار الحقول بإيدينا بدل ما نرجّع الـ document الخام
-// (عشان منكشفش حقول داخلية زي createdBy و __v، ولا مصفوفة reviews كاملة).
+// الترتيب المسموح (allowlist) حسب العقد. _id في الآخر عشان الترتيب ثابت بين الصفحات.
+const SORTS = {
+  default: { featured: -1, createdAt: -1, _id: -1 },   // المميز الأول ثم الأحدث
+  newest:  { createdAt: -1, _id: -1 },
+  price:   { finalPrice: 1, _id: 1 },                  // بالسعر الفعلي مش الأصلي
+  '-price': { finalPrice: -1, _id: -1 },
+  rating:  { averageRating: -1, numReviews: -1, _id: -1 },
+};
+
+const ref = (c) => c && { id: c._id, name: c.name, slug: c.slug };
+
+// ProductSummary: الشكل اللي بيظهر في القوائم
 const toPublic = (p) => ({
-  id: p._id,
-  name: p.name,
-  slug: p.slug,
-  sku: p.sku,
-  image: p.images?.[0]?.url,
-  images: p.images,
-  brand: p.brand,
-  category: p.category && { name: p.category.name, slug: p.category.slug },
-
-  // الأسعار. القاعدة في utils/pricing.js: الخصم صفر أو مش موجود = السعر الأصلي ونسبة الخصم صفر.
-  price: p.price,
-  discountPrice: hasDiscount(p) ? p.discountPrice : null,
-  finalPrice: getFinalPrice(p),
+  id: p._id, name: p.name, slug: p.slug, sku: p.sku,
+  image: p.images?.[0]?.url, images: p.images, brand: p.brand,
+  category: ref(p.category),
+  price: p.price,                               
+  discountPrice: hasDiscount(p) ? p.discountPrice : null, 
+  finalPrice: getFinalPrice(p),                     
   discountPercent: getDiscountPercent(p),
-
-  stock: p.stock,
-  inStock: p.stock > 0,
-
-  // التقييم: القيم دي بتتحسب في الموديل من مصفوفة reviews
+  stock: p.stock, inStock: p.stock > 0,
   rating: { average: p.averageRating ?? 0, count: p.numReviews ?? 0 },
   featured: !!p.featured,
 });
 
-// GET /api/products
-export const listProducts = async (req, res, next) => {
-  try {
-    // القيم جاية من req.valid (بعد Joi: أنواعها صح والافتراضيات اتضافت)
-    const { q, category, brand, minPrice, maxPrice, featured, inStock, sort, page, limit } =
-      req.valid.query;
+// ProductDetail: الملخص + الوصف والـ tags والـ subcategory
+const toDetail = (p) => ({
+  ...toPublic(p),
+  shortDescription: p.shortDescription, description: p.description, tags: p.tags,
+  subcategory: ref(p.subcategory), metadata: p.metadata,
+});
 
-    // المنتجات غير النشطة مستبعدة دايماً من الـ public API
-    const filter = { isActive: true };
+// GET /products
+export const listProducts = handle(async (req, res) => {
+  const { search, category, subcategory, brand, tags, minPrice, maxPrice, featured, sort, page, limit } = req.valid.query;
+  const empty = () => res.json({ data: [], meta: pageMeta(0, page, limit) });   // مفيش نتايج = 200 مش error
 
-    if (q) {
-      const rx = new RegExp(escapeRegex(q), 'i'); 
-      filter.$or = [{ name: rx }, { brand: rx }, { description: rx }];
-    }
+  const match = { isActive: true };   // المنتجات غير النشطة ممنوعة في الـ public
 
-    // العميل بيبعت slug القسم، لكن المنتج مخزّن فيه _id القسم，
-    // فبندوّر على القسم الأول ونجيب الـ _id بتاعه
-    if (category) {
-      const cat = await Category.findOne({ slug: category, isActive: true }).select('_id');
-      if (!cat) {
-        // قسم مش موجود = نتيجة فاضية (مش error)
-        return res.json({
-          data: [],
-          meta: { total: 0, page, limit, totalPages: 0, hasNext: false },
-        });
-      }
-      filter.category = cat._id;
-    }
+  if (search) {   // بحث جزئي بدون حساسية لحالة الحروف
+    const rx = new RegExp(escapeRegex(search), 'i');
+    match.$or = [{ name: rx }, { brand: rx }, { tags: rx }, { shortDescription: rx }, { description: rx }];
+  }
 
-    if (brand) filter.brand = new RegExp(`^${escapeRegex(brand)}$`, 'i');
-    if (featured !== undefined) filter.featured = featured;
-    if (inStock === true) filter.stock = { $gt: 0 };
+  // العميل بيبعت slug، والمنتج مخزّن فيه _id، فبنجيب الـ _id الأول
+  let cat = null;
+  if (category) {
+    cat = await Category.findOne({ slug: category, isActive: true }).select('_id');
+    if (!cat) return empty();
+    match.category = cat._id;
+  }
+  if (subcategory) {
+    const sub = await Category.findOne({
+      slug: subcategory, isActive: true, parent: cat ? cat._id : { $ne: null },
+    }).select('_id');
+    if (!sub) return empty();
+    match.subcategory = sub._id;
+  }
 
-    // ملحوظة: فلتر السعر حالياً على price (السعر الأصلي)، مش على السعر بعد الخصم
-    if (minPrice !== undefined || maxPrice !== undefined) {
-      filter.price = {};
-      if (minPrice !== undefined) filter.price.$gte = minPrice;
-      if (maxPrice !== undefined) filter.price.$lte = maxPrice;
-    }
+  if (brand) match.brand = new RegExp(`^${escapeRegex(brand)}$`, 'i');
+  if (featured !== undefined) match.featured = featured;
+  if (tags) {   // tags=a,b : المنتج فيه أي واحد منهم (الـ tags متخزنة lowercase)
+    const list = tags.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 10);
+    if (list.length) match.tags = { $in: list };
+  }
 
-    // Promise.all: بينفذ الاتنين في نفس الوقت (المنتجات + العدد الكلي بنفس الفلاتر)
-    // .select('-reviews'): بنستبعد مصفوفة التقييمات لأنها ممكن تكبر ومش بنعرضها في القائمة
-    const [items, total] = await Promise.all([
-      Product.find(filter)
-        .select('-reviews')
-        .populate('category', 'name slug')
-        .sort(SORTS[sort])
-        .skip((page - 1) * limit)   // الـ paging: نتخطى الصفحات اللي قبلها
-        .limit(limit)
-        .lean(),
-      Product.countDocuments(filter),
-    ]);
+  const price = {};
+  if (minPrice !== undefined) price.$gte = minPrice;
+  if (maxPrice !== undefined) price.$lte = maxPrice;
 
-    res.json({
-      data: items.map(toPublic),
-      meta: { total, page, limit, totalPages: Math.ceil(total / limit), hasNext: page * limit < total },
-    });
-  } catch (err) { next(err); }
-};
+  // aggregation عشان فلتر السعر والترتيب يشتغلوا على السعر الفعلي (بعد الخصم)
+  const [out] = await Product.aggregate([
+    { $match: match },
+    { $addFields: { finalPrice: EFFECTIVE_PRICE } },
+    ...(Object.keys(price).length ? [{ $match: { finalPrice: price } }] : []),
+    { $facet: {
+        items: [{ $sort: SORTS[sort] }, { $skip: (page - 1) * limit }, { $limit: limit }, { $project: { reviews: 0 } }],
+        total: [{ $count: 'n' }],
+    } },
+  ]);
 
-// GET /api/products/:slug
-// بندوّر بـ isActive: true، فالمنتج المخفي بيرجّع 404 (مفيش تسريب)
-export const getProduct = async (req, res, next) => {
-  try {
-    const product = await Product.findOne({ slug: req.valid.params.slug, isActive: true })
-      .select('-reviews') 
-      .populate('category', 'name slug')
-      .lean();
+  const items = await Product.populate(out.items, { path: 'category', select: 'name slug' });
+  res.json({ data: items.map(toPublic), meta: pageMeta(out.total[0]?.n ?? 0, page, limit) });
+});
 
-    if (!product) return res.status(404).json({ status: 'fail', message: 'Product not found' });
-    res.json({ data: toPublic(product) });
-  } catch (err) { next(err); }
-};
+// GET /products/:productId   (غير النشط أو مش موجود = 404)
+export const getProduct = handle(async (req, res) => {
+  const p = await Product.findOne({ _id: req.valid.params.productId, isActive: true })
+    .select('-reviews').populate('category subcategory', 'name slug').lean();
+  if (!p) throw httpError(404, 'NOT_FOUND', 'Product not found');
+  res.json({ data: toDetail(p) });
+});
 
-// GET /api/products/:slug/related
-// منتجات من نفس القسم (من غير المنتج نفسه)، الأعلى تقييماً الأول، بحد أقصى 8
-export const getRelated = async (req, res, next) => {
-  try {
-    const product = await Product.findOne({ slug: req.valid.params.slug, isActive: true })
-      .select('category');
-    if (!product) return res.status(404).json({ status: 'fail', message: 'Product not found' });
+// GET /products/:productId/related
+// السياسة: نفس القسم، النشط فقط، من غير المنتج نفسه، الأعلى تقييماً الأول، وبحد أقصى limit
+export const getRelated = handle(async (req, res) => {
+  const src = await Product.findOne({ _id: req.valid.params.productId, isActive: true }).select('category');
+  if (!src) throw httpError(404, 'NOT_FOUND', 'Product not found');
 
-    const related = await Product.find({
-      isActive: true,
-      _id: { $ne: product._id },
-      category: product.category,
-    })
-      .select('-reviews')
-      .populate('category', 'name slug')
-      .sort({ averageRating: -1, _id: 1 })
-      .limit(8)
-      .lean();
+  const related = await Product.find({ isActive: true, _id: { $ne: src._id }, category: src.category })
+    .select('-reviews').populate('category', 'name slug')
+    .sort({ averageRating: -1, numReviews: -1, _id: 1 })
+    .limit(req.valid.query.limit).lean();
+  res.json({ data: related.map(toPublic) });
+});
 
-    res.json({ data: related.map(toPublic) });
-  } catch (err) { next(err); }
-};
-
-// GET /api/products/categories
-// الأقسام النشطة بس. parent بيفرّق الرئيسي (null) عن الفرعي.
-export const listCategories = async (_req, res, next) => {
-  try {
-    const cats = await Category.find({ isActive: true }).sort({ name: 1, _id: 1 }).lean();
-    res.json({
-      data: cats.map((c) => ({ id: c._id, name: c.name, slug: c.slug, parent: c.parent || null })),
-    });
-  } catch (err) { next(err); }
-};
+// GET /categories : الأقسام النشطة + عدد المنتجات النشطة في كل قسم (ممكن يبقى 0)
+export const listCategories = handle(async (_req, res) => {
+  const [cats, byCat, bySub] = await Promise.all([
+    Category.find({ isActive: true }).sort({ name: 1, _id: 1 }).lean(),
+    Product.aggregate([{ $match: { isActive: true } }, { $group: { _id: '$category', n: { $sum: 1 } } }]),
+    Product.aggregate([{ $match: { isActive: true, subcategory: { $ne: null } } }, { $group: { _id: '$subcategory', n: { $sum: 1 } } }]),
+  ]);
+  const counts = new Map([...byCat, ...bySub].map((r) => [String(r._id), r.n]));
+  res.json({
+    data: cats.map((c) => ({
+      id: c._id, name: c.name, slug: c.slug, parent: c.parent || null, count: counts.get(String(c._id)) ?? 0,
+    })),
+  });
+});

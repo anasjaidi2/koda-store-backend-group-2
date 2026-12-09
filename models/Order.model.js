@@ -140,6 +140,10 @@ const orderSchema = new mongoose.Schema(
     cancelledAt: {
       type: Date,
     },
+    stockRestoredAt: {
+      type: Date,
+      default: null,
+    },
     stripeSessionId: {
       type: String,
       trim: true,

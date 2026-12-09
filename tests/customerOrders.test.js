@@ -1,7 +1,8 @@
-import test from 'node:test';
+﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import mongoose from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import app from '../app.js';
 import User from '../models/User.model.js';
 import Category from '../models/Category.js';
@@ -11,16 +12,22 @@ import Order from '../models/Order.model.js';
 const custAEmail = 'cust_orders_a@gmail.com';
 const custBEmail = 'cust_orders_b@gmail.com';
 
+let replSet;
+
 test.before(async () => {
-  await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/kodaStore_test');
+  let uri = process.env.MONGO_URI;
+  if (!uri) {
+    replSet = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } });
+    uri = replSet.getUri();
+  }
+  await mongoose.connect(uri);
 });
 
 test.after(async () => {
-  await Order.deleteMany({ 'shippingAddress.phone': /^010999/ });
-  await Product.deleteMany({ name: /Snapshot Test Product/i });
-  await Category.deleteMany({ slug: /test-orders-cat/i });
-  await User.deleteMany({ email: { $in: [custAEmail, custBEmail] } });
   await mongoose.disconnect();
+  if (replSet) {
+    await replSet.stop();
+  }
 });
 
 test('Customer order history, ownership check, snapshot preservation, and single stock restore on cancel', async () => {
@@ -28,11 +35,6 @@ test('Customer order history, ownership check, snapshot preservation, and single
   const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1`;
 
   try {
-    await Order.deleteMany({ 'shippingAddress.phone': /^010999/ });
-    await Product.deleteMany({ name: /Snapshot Test Product/i });
-    await Category.deleteMany({ slug: /test-orders-cat/i });
-    await User.deleteMany({ email: { $in: [custAEmail, custBEmail] } });
-
     const userA = await User.create({
       username: 'Customer A',
       email: custAEmail,
@@ -52,7 +54,6 @@ test('Customer order history, ownership check, snapshot preservation, and single
       slug: 'test-orders-cat'
     });
 
-    
     const product = await Product.create({
       name: 'Snapshot Test Product',
       shortDescription: 'Short desc',
@@ -112,7 +113,6 @@ test('Customer order history, ownership check, snapshot preservation, and single
       status: 'shipped'
     });
 
-    // تعديل اسم وسعر المنتج بعد إنشاء الطلب للتأكد من بقاء الـ snapshot كما هو
     await Product.findByIdAndUpdate(product._id, {
       name: 'Updated Product Name After Order',
       price: 999
@@ -158,7 +158,7 @@ test('Customer order history, ownership check, snapshot preservation, and single
       method: 'PATCH',
       headers: { Authorization: `Bearer ${tokenA}` }
     });
-    assert.equal(invalidCancel.status, 400);
+    assert.equal(invalidCancel.status, 409);
 
     // 4) إلغاء طلب مسموح بإلغائه (confirmed) وإرجاع المخزون مرة واحدة فقط
     const cancelRes = await fetch(`${baseUrl}/orders/${orderA._id}/cancel`, {
@@ -169,6 +169,7 @@ test('Customer order history, ownership check, snapshot preservation, and single
     const cancelledBody = await cancelRes.json();
     assert.equal(cancelledBody.data.order.status, 'cancelled');
     assert.ok(cancelledBody.data.order.cancelledAt);
+    assert.ok(cancelledBody.data.order.stockRestoredAt);
 
     const productAfterFirstCancel = await Product.findById(product._id).lean();
     assert.equal(productAfterFirstCancel.stock, 10);

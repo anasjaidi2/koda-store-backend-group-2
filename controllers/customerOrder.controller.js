@@ -1,11 +1,7 @@
-import mongoose from 'mongoose';
+﻿import mongoose from 'mongoose';
 import Order from '../models/Order.model.js';
-import Product from '../models/Product.js';
+import { cancelOrderAndRestoreStock } from '../utils/orderCancellation.js';
 
-
-const CANCELLABLE_STATUSES = new Set(['pending', 'confirmed']);
-
-// الحالات الصالحة في موديل Order للفلترة
 const VALID_ORDER_STATUSES = new Set([
   'pending',
   'confirmed',
@@ -16,30 +12,6 @@ const VALID_ORDER_STATUSES = new Set([
   'returned'
 ]);
 
-// إرجاع كميات المنتجات إلى المخزون مرة واحدة بأمان
-const restoreOrderStockOnce = async (orderId, items = []) => {
-  if (!Array.isArray(items) || items.length === 0) return;
-
-  // تأمين إضافي يمنع إرجاع المخزون مرتين لنفس الطلب
-  const claimed = await Order.findOneAndUpdate(
-    { _id: orderId, stockRestored: { $ne: true } },
-    { $set: { stockRestored: true } },
-    { new: true }
-  );
-
-  if (!claimed) return;
-
-  await Promise.all(
-    items.map((item) => {
-      if (!item?.product || !item?.quantity) return Promise.resolve();
-      return Product.findByIdAndUpdate(item.product, {
-        $inc: { stock: Number(item.quantity) }
-      });
-    })
-  );
-};
-
-// عرض سجل طلبات العميل الحالي مع دعم الترقيم والفلترة حسب الحالة
 export const getMyOrders = async (req, res, next) => {
   try {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
@@ -85,7 +57,6 @@ export const getMyOrders = async (req, res, next) => {
   }
 };
 
-// عرض تفاصيل طلب محدد يخص العميل الحالي فقط
 export const getMyOrderById = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -123,7 +94,6 @@ export const getMyOrderById = async (req, res, next) => {
   }
 };
 
-// إلغاء طلب يخص العميل الحالي إذا كانت حالته pending أو confirmed فقط مع إرجاع المخزون مرة واحدة
 export const cancelMyOrder = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -136,8 +106,8 @@ export const cancelMyOrder = async (req, res, next) => {
       });
     }
 
-    const order = await Order.findById(id);
-    if (!order) {
+    const existingOrder = await Order.findById(id).lean();
+    if (!existingOrder) {
       return res.status(404).json({
         error: {
           code: 'NOT_FOUND',
@@ -146,7 +116,7 @@ export const cancelMyOrder = async (req, res, next) => {
       });
     }
 
-    if (String(order.user) !== String(req.user._id)) {
+    if (String(existingOrder.user) !== String(req.user._id)) {
       return res.status(403).json({
         error: {
           code: 'FORBIDDEN',
@@ -155,31 +125,7 @@ export const cancelMyOrder = async (req, res, next) => {
       });
     }
 
-    if (order.status === 'cancelled') {
-      return res.status(409).json({
-        error: {
-          code: 'ALREADY_CANCELLED',
-          message: 'Order is already cancelled'
-        }
-      });
-    }
-
-    if (!CANCELLABLE_STATUSES.has(order.status)) {
-      return res.status(400).json({
-        error: {
-          code: 'INVALID_STATUS_TRANSITION',
-          message: 'Order can only be cancelled when status is pending or confirmed'
-        }
-      });
-    }
-
-    order.status = 'cancelled';
-    order.cancelledAt = new Date();
-    await order.save();
-
-    await restoreOrderStockOnce(order._id, order.items);
-
-    const updatedOrder = await Order.findById(order._id).lean();
+    const updatedOrder = await cancelOrderAndRestoreStock(id, { userId: req.user._id });
     return res.status(200).json({ data: { order: updatedOrder } });
   } catch (err) {
     return next(err);

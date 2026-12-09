@@ -2,124 +2,62 @@ import mongoose from 'mongoose';
 import Cart from '../models/Cart.model.js';
 import Product from '../models/Product.js';
 import Order from '../models/Order.model.js';
+import { httpError } from '../utils/httpError.js';
 import { calculatePricing } from '../utils/pricing.js';
 
-export async function createCashOrderFromCart({
-  userId,
-  shippingAddress,
-  customerNote = '',
-  adminNote = '',
-}) {
+export async function createCashOrderFromCart({ userId, shippingAddress, customerNote }) {
   const session = await mongoose.startSession();
 
   try {
-    let createdOrder = null;
-
-    await session.withTransaction(async () => {
+    return await session.withTransaction(async () => {
       const cart = await Cart.findOne({ user: userId }).session(session);
-      if (!cart || !Array.isArray(cart.items) || cart.items.length === 0) {
-        const err = new Error('Cart is empty');
-        err.status = 400;
-        err.code = 'EMPTY_CART';
-        throw err;
-      }
+      if (!cart?.items.length) throw httpError(400, 'EMPTY_CART', 'Cart is empty');
 
-      const orderItems = [];
-      const pricingItems = [];
+      const activeProducts = await Product.distinct('_id', {
+        _id: { $in: cart.items.map((item) => item.product) },
+        isActive: true,
+      }).session(session);
+      const activeIds = new Set(activeProducts.map(String));
 
-      for (const item of cart.items) {
-        if (!Number.isInteger(item.quantity) || item.quantity < 1) {
-          const err = new Error('Invalid item quantity in cart');
-          err.status = 400;
-          err.code = 'INVALID_QUANTITY';
-          throw err;
+      // Cart already reserved these units and recorded their purchase prices.
+      const items = cart.items.map((item) => {
+        if (!activeIds.has(String(item.product))) {
+          throw httpError(409, 'PRODUCT_UNAVAILABLE', 'A product in the cart is no longer available');
         }
-
-        const updatedProduct = await Product.findOneAndUpdate(
-          {
-            _id: item.product,
-            isActive: true,
-            stock: { $gte: item.quantity },
-          },
-          {
-            $inc: { stock: -item.quantity },
-          },
-          {
-            new: true,
-            session,
-          }
-        );
-
-        if (!updatedProduct) {
-          const err = new Error(
-            `Insufficient stock or unavailable product for ${item.name || item.product}`
-          );
-          err.status = 409;
-          err.code = 'INSUFFICIENT_STOCK';
-          throw err;
+        if (!Number.isInteger(item.quantity) || item.quantity < 1 ||
+            !Number.isFinite(item.price) || item.price < 0) {
+          throw httpError(400, 'INVALID_CART_ITEM', 'Invalid quantity or price in the cart');
         }
-
-        const unitPrice = Number(updatedProduct.price ?? item.price ?? 0);
-        const lineTotal = Number((unitPrice * item.quantity).toFixed(2));
-        const imageUrl =
-          item.image ||
-          (Array.isArray(updatedProduct.images) && updatedProduct.images[0]?.url) ||
-          '';
-
-        orderItems.push({
-          product: updatedProduct._id,
-          title: updatedProduct.name || item.name,
-          image: imageUrl,
-          price: unitPrice,
+        return {
+          product: item.product,
+          title: item.name,
+          image: item.image,
+          price: item.price,
           quantity: item.quantity,
-          lineTotal,
-        });
+          lineTotal: Number((item.price * item.quantity).toFixed(2)),
+        };
+      });
 
-        pricingItems.push({
-          price: unitPrice,
-          quantity: item.quantity,
-        });
-      }
-
-      const pricing = calculatePricing(pricingItems, cart.coupon);
-      const subtotal = Number(pricing.subtotal ?? 0);
-      const shippingFee = Number(pricing.shippingFee ?? 0);
-      const tax = Number(pricing.tax ?? 0);
-      const discounts = Number(pricing.discountAmount ?? 0);
-      const totalPrice =
-        pricing.total !== undefined && pricing.total !== null
-          ? Number(pricing.total)
-          : Math.max(0, Number((subtotal + shippingFee + tax - discounts).toFixed(2)));
-
-      const [orderDoc] = await Order.create(
-        [
-          {
-            user: userId,
-            items: orderItems,
-            shippingAddress,
-            subtotal,
-            shippingFee,
-            tax,
-            discounts,
-            totalPrice,
-            paymentMethod: 'cash',
-            paymentStatus: 'pending',
-            status: 'pending',
-            customerNote,
-            adminNote,
-          },
-        ],
-        { session }
-      );
+      const { subtotal, shippingFee, tax, discountAmount, total } = calculatePricing(items, cart.coupon);
+      const [order] = await Order.create([{
+        user: userId,
+        items,
+        shippingAddress,
+        subtotal,
+        shippingFee,
+        tax,
+        discounts: discountAmount,
+        totalPrice: total,
+        paymentMethod: 'cash',
+        customerNote,
+      }], { session });
 
       cart.items = [];
       cart.coupon = undefined;
       await cart.save({ session });
 
-      createdOrder = orderDoc;
+      return order;
     });
-
-    return createdOrder;
   } finally {
     await session.endSession();
   }

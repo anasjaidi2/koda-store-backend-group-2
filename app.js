@@ -1,4 +1,4 @@
-import express from 'express';
+﻿import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
@@ -12,12 +12,21 @@ import productRouter from './routes/product.routes.js';
 import categoryRouter from './routes/category.routes.js';
 import adminProductRouter from './routes/adminProduct.routes.js';
 import orderRouter from './routes/order.routes.js';
+import { stripeWebhook } from './controllers/order.controller.js';
 
 import adminManagementRouter from './routes/adminManagement.routes.js';
 
 const app = express();
 app.disable('x-powered-by');
 app.use(cors());
+
+// Stripe webhook requires raw request body for signature verification before express.json()
+app.post(
+  '/api/v1/orders/webhook/stripe',
+  express.raw({ type: 'application/json' }),
+  stripeWebhook,
+);
+
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
@@ -38,4 +47,3 @@ app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message
 app.use(errorMiddleware);
 
 export default app;
-

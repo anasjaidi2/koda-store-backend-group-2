@@ -13,6 +13,7 @@ import orderRouter from './routes/order.routes.js';
 import { stripeWebhook } from './controllers/order.controller.js';
 import customerOrderRouter from './routes/customerOrder.routes.js';
 import adminManagementRouter from './routes/adminManagement.routes.js';
+import wishlistRouter from './routes/wishlist.routes.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -39,6 +40,7 @@ app.use('/api/v1/admin/products', adminProductRouter);
 app.use('/api/v1/orders', orderRouter);
 app.use('/api/v1/orders', customerOrderRouter);
 app.use('/api/v1/admin', adminManagementRouter);
+app.use('/api/v1/wishlists', wishlistRouter);
 
 app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));
 app.use(errorMiddleware);

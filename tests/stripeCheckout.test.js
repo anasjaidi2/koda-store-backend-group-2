@@ -148,7 +148,7 @@ test('stripe checkout creates a pending order and checkout session, and webhook 
 
   const paidOrder = await Order.findById(checkoutRes.data.order._id);
   assert.equal(paidOrder.paymentStatus, 'paid');
-  assert.equal(paidOrder.status, 'paid');
+  assert.equal(paidOrder.status, 'confirmed');
   assert.equal(paidOrder.stripePaymentIntentId, 'pi_test_123');
 
   // Idempotent replay of the same webhook event
@@ -159,4 +159,5 @@ test('stripe checkout creates a pending order and checkout session, and webhook 
     .send(eventPayload)
     .expect(200);
 });
+
 

@@ -149,16 +149,15 @@ test('admin cart and wishlist APIs enforce access restrictions', async () => {
 
 test('admin lists active carts with populated user and product details', async () => {
   const productId = new mongoose.Types.ObjectId();
-
   await Product.collection.insertOne({
     _id: productId,
     name: 'Admin Cart Product',
+    slug: 'admin-cart-product',
     price: 150,
     discountPrice: 0,
     images: [],
     isActive: true,
   });
-
   await Cart.create({
     user: customer._id,
     items: [{
@@ -204,14 +203,14 @@ test('admin lists wishlists with pagination and populated details', async () => 
   const productId = new mongoose.Types.ObjectId();
 
   await Product.collection.insertOne({
-    _id: productId,
-    name: 'Admin Wishlist Product',
-    price: 200,
-    discountPrice: 0,
-    images: [],
-    isActive: true,
-  });
-
+  _id: productId,
+  name: 'Admin Wishlist Product',
+  slug: 'admin-wishlist-product',
+  price: 200,
+  discountPrice: 0,
+  images: [],
+  isActive: true,
+});
   await Wishlist.create({
     user: customer._id,
     products: [productId],
@@ -257,15 +256,16 @@ test('admin gets the top 10 most wishlisted products', async () => {
   );
 
   await Product.collection.insertMany(
-    productIds.map((id, index) => ({
-      _id: id,
-      name: `Top Wishlist Product ${index + 1}`,
-      price: 100 + index,
-      discountPrice: 0,
-      images: [],
-      isActive: true,
-    }))
-  );
+  productIds.map((id, index) => ({
+    _id: id,
+    name: `Top Wishlist Product ${index + 1}`,
+    slug: `top-wishlist-product-${index + 1}`,
+    price: 100 + index,
+    discountPrice: 0,
+    images: [],
+    isActive: true,
+  }))
+);
 
   await Wishlist.create({
     user: customer._id,

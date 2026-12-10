@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { auth, adminOnly } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { adminListQuerySchema, productIdParamSchema } from '../validation/product.validator.js';
-import { adminListProducts, adminGetProduct } from '../controllers/adminProduct.controller.js';
+import { uploadProductImagesMiddleware } from '../middleware/uploadProductImages.js';
+import { adminListProducts, adminGetProduct, adminCreateProduct, adminUpdateProduct, adminDeleteProduct } from '../controllers/adminProduct.controller.js';
 
 const router = Router();   // متسجّل في app.js على /api/v1/admin/products
 
@@ -11,5 +12,9 @@ router.use(auth, adminOnly);
 
 router.get('/', validate(adminListQuerySchema, 'query'), adminListProducts);
 router.get('/:productId', validate(productIdParamSchema, 'params'), adminGetProduct);
+
+router.post('/', uploadProductImagesMiddleware, adminCreateProduct);
+router.patch('/:id', uploadProductImagesMiddleware, adminUpdateProduct);
+router.delete('/:id', adminDeleteProduct);
 
 export default router;

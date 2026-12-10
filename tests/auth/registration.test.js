@@ -24,6 +24,11 @@ const emails = [
   'registration_purpose_scope@example.com',
   'registration_existing_unverified@example.com',
   'registration_concurrent_generation@example.com',
+  'registration_stale_verification@example.com',
+  'registration_persistence_failure@example.com',
+  'registration_html_escape@example.com',
+  'registration_expired_claimed@example.com',
+  'registration_consume_failure@example.com',
 ];
 
 const registrationData = (email) => ({
@@ -139,10 +144,8 @@ test('an existing unverified account can request and verify a new registration O
       email: emails[13],
       password: 'Password123!',
     });
-    assert.equal(login.status, 200);
-    const loginBody = await login.json();
-    assert.equal(loginBody.success, true);
-    assert.equal(loginBody.data.user.isVerified, false);
+    assert.equal(login.status, 401);
+    assert.equal((await login.json()).success, false);
 
     const registration = await postJson(baseUrl, '/register', registrationData(emails[13]));
     assert.equal(registration.status, 200);
@@ -369,7 +372,7 @@ test('email delivery failure removes the registration OTP', async (t) => {
   });
 });
 
-test('unverified users can log in and access authenticated routes', async () => {
+test('unverified users cannot log in or access authenticated routes', async () => {
   await User.create({
     username: 'Unverified User',
     email: emails[10],
@@ -382,20 +385,8 @@ test('unverified users can log in and access authenticated routes', async () => 
       email: emails[10],
       password: 'Password123!',
     });
-    assert.equal(response.status, 200);
-    const loginBody = await response.json();
-    assert.equal(loginBody.success, true);
-    assert.ok(loginBody.data.accessToken);
-    assert.equal(loginBody.data.user.isVerified, false);
-
-    const me = await fetch(`${baseUrl}/me`, {
-      headers: { Authorization: `Bearer ${loginBody.data.accessToken}` },
-    });
-    assert.equal(me.status, 200);
-    assert.equal((await me.json()).data.user.isVerified, false);
-
-    const user = await User.findOne({ email: emails[10] });
-    assert.equal(user.tokens.includes(loginBody.data.accessToken), true);
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).success, false);
   });
 });
 
@@ -440,5 +431,180 @@ test('expired registration cleanup preserves other OTP purposes', async () => {
     assert.ok(response.status === 400 || response.status === 404);
     assert.equal(await OTP.countDocuments({ email: emails[12], purpose: 'register' }), 0);
     assert.equal(await OTP.countDocuments({ email: emails[12], purpose: 'forgot-password' }), 1);
+  });
+});
+
+test('expired registration cleanup preserves a claimed OTP', async () => {
+  const claimToken = 'registration-expired-claim-token';
+  await OTP.create({
+    email: emails[18],
+    otp: await bcrypt.hash('123456', 10),
+    purpose: 'register',
+    expiresAt: new Date(Date.now() - 1000),
+    userData: { ...registrationData(emails[18]), _processingToken: claimToken },
+  });
+
+  await withServer(async (baseUrl) => {
+    const response = await postJson(baseUrl, '/verify-otp', {
+      email: emails[18],
+      otp: '123456',
+    });
+    assert.equal(response.status, 400);
+    const otpDoc = await OTP.findOne({ email: emails[18], purpose: 'register' });
+    assert.ok(otpDoc);
+    assert.equal(otpDoc.userData._processingToken, claimToken);
+  });
+});
+
+test('a replaced registration OTP cannot be consumed by an in-flight verification', async (t) => {
+  const sentOtps = [];
+  t.mock.method(transporter, 'sendMail', async (options) => {
+    sentOtps.push(readOtpFromEmail(options));
+    return { messageId: 'mock-message' };
+  });
+
+  let signalCompareStarted;
+  const compareStarted = new Promise((resolve) => {
+    signalCompareStarted = resolve;
+  });
+  let releaseCompare;
+  const compareGate = new Promise((resolve) => {
+    releaseCompare = resolve;
+  });
+
+  await withServer(async (baseUrl) => {
+    const registration = await postJson(baseUrl, '/register', registrationData(emails[15]));
+    assert.equal(registration.status, 200);
+    const originalOtpDocument = await OTP.findOne({
+      email: emails[15],
+      purpose: 'register',
+    });
+    const originalCompare = bcrypt.compare.bind(bcrypt);
+    t.mock.method(bcrypt, 'compare', async (code, hash) => {
+      if (hash === originalOtpDocument.otp) {
+        signalCompareStarted();
+        await compareGate;
+        return true;
+      }
+      return originalCompare(code, hash);
+    });
+
+    const staleVerification = postJson(baseUrl, '/verify-otp', {
+      email: emails[15],
+      otp: sentOtps[0],
+    });
+    await compareStarted;
+
+    const resend = await postJson(baseUrl, '/register', {
+      ...registrationData(emails[15]),
+      username: 'Newest Registration',
+    });
+    assert.equal(resend.status, 200);
+    releaseCompare();
+
+    const staleResponse = await staleVerification;
+    assert.notEqual(staleResponse.status, 201);
+    const latestOtp = await OTP.findOne({ email: emails[15], purpose: 'register' });
+    assert.equal(latestOtp.attempts, 0);
+    assert.equal(latestOtp.userData.username, 'Newest Registration');
+    assert.equal(await bcrypt.compare(sentOtps[0], latestOtp.otp), false);
+    assert.equal(await User.findOne({ email: emails[15] }), null);
+
+    const latestVerification = await postJson(baseUrl, '/verify-otp', {
+      email: emails[15],
+      otp: sentOtps[1],
+    });
+    assert.equal(latestVerification.status, 201);
+    assert.equal((await User.findOne({ email: emails[15] })).isVerified, true);
+  });
+});
+
+test('registration save failure releases the OTP claim without creating an account', async (t) => {
+  let sentEmail;
+  t.mock.method(transporter, 'sendMail', async (options) => {
+    sentEmail = options;
+    return { messageId: 'mock-message' };
+  });
+
+  await withServer(async (baseUrl) => {
+    const registration = await postJson(baseUrl, '/register', registrationData(emails[16]));
+    assert.equal(registration.status, 200);
+    const otp = readOtpFromEmail(sentEmail);
+    let signalSaveStarted;
+    const saveStarted = new Promise((resolve) => {
+      signalSaveStarted = resolve;
+    });
+    let releaseSave;
+    const saveGate = new Promise((resolve) => {
+      releaseSave = resolve;
+    });
+    t.mock.method(User.prototype, 'save', async () => {
+      signalSaveStarted();
+      await saveGate;
+      throw new Error('simulated user persistence failure');
+    });
+
+    const verificationPromise = postJson(baseUrl, '/verify-otp', {
+      email: emails[16],
+      otp,
+    });
+    await saveStarted;
+    const resend = await postJson(baseUrl, '/register', registrationData(emails[16]));
+    assert.equal(resend.status, 409);
+    releaseSave();
+
+    const verification = await verificationPromise;
+    assert.equal(verification.status, 500);
+    const retainedOtp = await OTP.findOne({ email: emails[16], purpose: 'register' });
+    assert.ok(retainedOtp);
+    assert.equal(retainedOtp.userData._processingToken, undefined);
+    assert.equal(await bcrypt.compare(otp, retainedOtp.otp), true);
+    assert.equal(retainedOtp.attempts, 0);
+    assert.equal(await User.findOne({ email: emails[16] }), null);
+  });
+});
+
+test('registration reports post-save OTP finalization failure as partial completion', async (t) => {
+  let sentEmail;
+  t.mock.method(transporter, 'sendMail', async (options) => {
+    sentEmail = options;
+    return { messageId: 'mock-message' };
+  });
+
+  await withServer(async (baseUrl) => {
+    const registration = await postJson(baseUrl, '/register', registrationData(emails[19]));
+    assert.equal(registration.status, 200);
+    const otp = readOtpFromEmail(sentEmail);
+    t.mock.method(OTP, 'findOneAndDelete', async () => null);
+
+    const verification = await postJson(baseUrl, '/verify-otp', {
+      email: emails[19],
+      otp,
+    });
+    assert.equal(verification.status, 500);
+    assert.match((await verification.json()).message, /Account was activated/);
+    const user = await User.findOne({ email: emails[19] });
+    assert.equal(user.isVerified, true);
+    const otpDoc = await OTP.findOne({ email: emails[19], purpose: 'register' });
+    assert.ok(otpDoc);
+    assert.equal(typeof otpDoc.userData._processingToken, 'string');
+  });
+});
+
+test('registration email escapes HTML-like usernames', async (t) => {
+  let sentEmail;
+  t.mock.method(transporter, 'sendMail', async (options) => {
+    sentEmail = options;
+    return { messageId: 'mock-message' };
+  });
+
+  await withServer(async (baseUrl) => {
+    const response = await postJson(baseUrl, '/register', {
+      ...registrationData(emails[17]),
+      username: `<img src=x onerror="alert('x')">&`,
+    });
+    assert.equal(response.status, 200);
+    assert.match(sentEmail.html, /&lt;img src=x onerror=&quot;alert\(&#39;x&#39;\)&quot;&gt;&amp;/);
+    assert.doesNotMatch(sentEmail.html, /<img src=x/);
   });
 });

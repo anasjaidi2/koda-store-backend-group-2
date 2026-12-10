@@ -2,7 +2,8 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.model.js';
 
 const unauthorized = (res) => res.status(401).json({
-  error: { code: 'UNAUTHORIZED', message: 'Please authenticate' }
+  success: false,
+  message: 'Please authenticate.'
 });
 
 export const auth = async (req, res, next) => {
@@ -13,7 +14,7 @@ export const auth = async (req, res, next) => {
     const token = match[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     const user = await User.findOne({ _id: decoded._id, role: decoded.role, tokens: token });
-    if (!user) return unauthorized(res);
+    if (!user || !user.isVerified) return unauthorized(res);
 
     req.user = user;
     req.token = token;
@@ -27,7 +28,8 @@ export const adminOnly = (req, res, next) => {
   if (!req.user) return unauthorized(res);
   if (req.user.role !== 'admin') {
     return res.status(403).json({
-      error: { code: 'FORBIDDEN', message: 'Access denied. Admins only.' }
+      success: false,
+      message: 'Access denied. Admins only.'
     });
   }
   return next();

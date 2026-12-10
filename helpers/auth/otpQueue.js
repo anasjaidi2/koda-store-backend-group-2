@@ -1,7 +1,8 @@
 const otpQueues = new Map();
 
 export const serializeOtpRequest = async (email, purpose, run) => {
-  const queueKey = `${email}:${purpose}`;
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const queueKey = `${normalizedEmail}:${purpose}`;
 
   const previous = otpQueues.get(queueKey) || Promise.resolve();
 

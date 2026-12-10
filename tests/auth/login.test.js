@@ -6,6 +6,8 @@ import app from '../../app.js';
 import mongoose from 'mongoose';
 import User from '../../models/User.model.js';
 
+process.env.JWT_SECRET ||= 'test-jwt-secret';
+
 const emails = ['login_route_test@gmail.com', 'admin_login_route_test@gmail.com'];
 
 test.before(async () => {
@@ -63,11 +65,13 @@ test('shared Login works for customer/admin, rejects bad credentials and hides s
 
     const wrong = await login(emails[0], 'WrongPassword');
     assert.equal(wrong.status, 401);
-    assert.equal((await wrong.json()).error.code, 'INVALID_CREDENTIALS');
+    const wrongBody = await wrong.json();
+    assert.equal(wrongBody.success, false);
+    assert.equal(wrongBody.message, 'Invalid email or password.');
 
     const missing = await login(emails[0], '');
     assert.equal(missing.status, 422);
-    assert.equal((await missing.json()).error.code, 'VALIDATION_ERROR');
+    assert.equal((await missing.json()).success, false);
 
     const forgedRole = await login(emails[0], 'Password123!', { role: 'admin' });
     assert.equal(forgedRole.status, 422);

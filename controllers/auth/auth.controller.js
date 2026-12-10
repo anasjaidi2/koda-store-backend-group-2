@@ -1,11 +1,5 @@
-import bcrypt from "bcryptjs";
-import crypto from "crypto";
-
 import User from '../../models/User.model.js';
-import OTP from '../../models/OTP.model.js';
-
-import { loginSchema, registerSchema, verifyOTPSchema} from '../../validation/auth.validator.js';
-import { sendEmail } from '../../utils/sendEmail.js';
+import { loginSchema, changePasswordSchema } from '../../validation/auth.validator.js';
 
 // getMe ===================================
 export const getMe = (req, res) => {
@@ -18,22 +12,25 @@ export const login = async (req, res, next) => {
     const { error, value } = loginSchema.validate(req.body);
     if (error) {
       return res.status(422).json({
-        error: { code: 'VALIDATION_ERROR', message: 'Please provide a valid email and password' }
+        success: false,
+        message: 'Please provide a valid email and password.'
       });
     }
 
     const user = await User.findOne({ email: value.email }).select('+password');
     if (!user || !(await user.comparePassword(value.password))) {
       return res.status(401).json({
-        error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' }
+        success: false,
+        message: 'Invalid email or password.'
       });
     }
 
-    // if (!user.isVerified) {
-    //   return res.status(401).json({
-    //     error: { code: 'EMAIL_NOT_VERIFIED', message: 'Please verify your email before logging in' }
-    //   });
-    // }
+    if (!user.isVerified) {
+      return res.status(401).json({
+        success: false,
+        message: 'Please verify your email before logging in.'
+      });
+    }
 
     const token = await user.generateToken();
     // Keep the legacy top-level token for existing callers while using the shared contract.
@@ -74,17 +71,63 @@ export const deleteAccount = async (req, res) => {
   try {
     const user = await User.findByIdAndDelete(req.user._id);
     if (!user) {
-      return res.status(404).json({ error: 'Unable to find user' });
+      return res.status(404).json({
+        success: false,
+        message: 'Unable to find user.'
+      });
     }
     res.status(200).json({
       success: true,
       message: 'Account deleted successfully'
     });
   } catch (error) {
-    console.log("DELETE ACCOUNT ERROR DETAILS: ", error);
     res.status(500).json({
       success: false,
-      message: error.message
+      message: 'Unable to delete account.'
+    });
+  }
+};
+
+// changePassword ===================================
+export const changePassword = async (req, res) => {
+  try {
+    const { error, value } = changePasswordSchema.validate(req.body, {
+      abortEarly: false,
+      stripUnknown: true,
+    });
+    if (error) {
+      return res.status(422).json({
+        success: false,
+        message: 'Invalid password data.',
+      });
+    }
+
+    const user = await User.findById(req.user._id).select('+password');
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found.',
+      });
+    }
+
+    if (!(await user.comparePassword(value.currentPassword))) {
+      return res.status(401).json({
+        success: false,
+        message: 'Current password is incorrect.',
+      });
+    }
+
+    user.password = value.newPassword;
+    user.tokens = [];
+    await user.save();
+    return res.status(200).json({
+      success: true,
+      message: 'Password changed successfully.',
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to change password.',
     });
   }
 };

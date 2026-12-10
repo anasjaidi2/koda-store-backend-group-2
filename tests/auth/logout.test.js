@@ -6,6 +6,8 @@ import app from '../../app.js';
 import mongoose from 'mongoose';
 import User from '../../models/User.model.js';
 
+process.env.JWT_SECRET ||= 'test-jwt-secret';
+
 const email = 'logout_route_test@gmail.com';
 
 test.before(async () => {

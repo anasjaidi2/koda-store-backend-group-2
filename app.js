@@ -2,7 +2,6 @@
 import cors from 'cors';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
-import healthRoutes from './routes/health.routes.js';
 import errorMiddleware from './middleware/error.middleware.js';
 import authRouter from './routes/auth.routes.js';
 import userRouter from './routes/user.routes.js';
@@ -31,7 +30,7 @@ app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
-app.use('/api/v1/health', healthRoutes);
+app.get('/health', (req, res) => res.json({ status: 'ok', service: 'koda-store-backend' }));
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/users', userRouter);
 app.use('/api/v1/cart', cartRouter);
@@ -43,12 +42,7 @@ app.use('/api/v1/orders', customerOrderRouter);
 app.use('/api/v1/admin', adminManagementRouter);
 app.use('/api/v1/wishlists', wishlistRouter);
 
-app.use((req, res) => res.status(404).json({
-  error: {
-    code: 'NOT_FOUND',
-    message: 'Route not found',
-  },
-}));
+app.use((req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } }));
 app.use(errorMiddleware);
 
 export default app;

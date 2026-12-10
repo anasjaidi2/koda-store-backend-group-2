@@ -38,3 +38,13 @@ export const adminOrderUpdateBody = Joi.object({
   status: Joi.string().valid('pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'),
   adminNote: Joi.string().trim().max(1000).allow(''),
 }).or('status', 'adminNote');
+
+export const adminCartListQuery = Joi.object({
+  page: pageFields.page,
+  limit: pageFields.limit,
+});
+
+export const adminWishlistListQuery = Joi.object({
+  page: pageFields.page,
+  limit: pageFields.limit,
+});

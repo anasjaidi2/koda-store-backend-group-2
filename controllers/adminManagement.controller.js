@@ -2,6 +2,9 @@ import User from '../models/User.model.js';
 import Order from '../models/Order.model.js';
 import { cancelOrderAndRestoreStock } from '../utils/orderCancellation.js';
 import { httpError } from '../utils/httpError.js';
+import Cart from '../models/Cart.model.js';
+import Wishlist from '../models/Wishlist.model.js';
+import Product from '../models/Product.js';
 
 const userFields = 'username email phone avatar role isVerified addresses createdAt updatedAt';
 const customerFields = 'username email phone';
@@ -150,4 +153,85 @@ export const updateOrderStatus = async (req, res) => {
   );
   if (!order) throw httpError(409, 'ORDER_CHANGED', 'Order changed. Reload it before retrying');
   return res.json({ data: order });
+};
+
+const cartUserFields = 'username email phone avatar';
+const wishlistUserFields = 'username email phone avatar';
+
+export const listCarts = async (req, res) => {
+  const { page, limit } = req.valid.query;
+
+  const filter = {
+    'items.0': { $exists: true },
+  };
+
+  const query = Cart.find(filter)
+    .populate('user', cartUserFields)
+    .populate('items.product', 'name price discountPrice images isActive')
+    .sort({ updatedAt: -1, _id: -1 });
+
+  res.json(await list(Cart, query, filter, page, limit));
+};
+
+
+export const listWishlists = async (req, res) => {
+  const { page, limit } = req.valid.query;
+
+  const filter = {};
+
+  const query = Wishlist.find(filter)
+    .populate('user', wishlistUserFields)
+    .sort({ updatedAt: -1, _id: -1 });
+
+  res.json(await list(Wishlist, query, filter, page, limit));
+};
+
+export const getTopWishlistedProducts = async (req, res) => {
+  const products = await Wishlist.aggregate([
+    {
+      $unwind: '$products',
+    },
+    {
+      $group: {
+        _id: '$products',
+        wishlistCount: { $sum: 1 },
+      },
+    },
+    {
+      $sort: {
+        wishlistCount: -1,
+        _id: 1,
+      },
+    },
+    {
+      $limit: 10,
+    },
+    {
+      $lookup: {
+        from: Product.collection.name,
+        localField: '_id',
+        foreignField: '_id',
+        as: 'product',
+      },
+    },
+    {
+      $unwind: '$product',
+    },
+    {
+      $project: {
+        _id: 0,
+        product: {
+          _id: '$product._id',
+          name: '$product.name',
+          price: '$product.price',
+          discountPrice: '$product.discountPrice',
+          images: '$product.images',
+          isActive: '$product.isActive',
+        },
+        wishlistCount: 1,
+      },
+    },
+  ]);
+
+  res.json({ data: products });
 };

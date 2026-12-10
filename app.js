@@ -2,7 +2,7 @@
 import cors from 'cors';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
-import { errorMiddleware } from './middleware/error.middleware.js';
+import errorMiddleware from './middleware/error.middleware.js';
 import authRouter from './routes/auth.routes.js';
 import userRouter from './routes/user.routes.js';
 import cartRouter from './routes/cart.routes.js';

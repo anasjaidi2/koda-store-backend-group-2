@@ -193,12 +193,13 @@ test('admin lists active carts with populated user and product details', async (
   assert.equal(cart.items[0].quantity, 2);
 });
 
-test('admin lists wishlists with pagination and populated details', async () => {
+test('admin lists wishlists with pagination and populated details', async (t) => {
   const secondCustomer = await User.create({
     username: 'Second Customer',
     email: 'second-customer@example.com',
     password,
   });
+  t.after(() => Wishlist.deleteMany({ user: { $in: [customer._id, secondCustomer._id] } }));
 
   const productId = new mongoose.Types.ObjectId();
 

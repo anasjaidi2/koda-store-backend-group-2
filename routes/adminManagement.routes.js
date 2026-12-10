@@ -3,10 +3,11 @@ import { auth, adminOnly } from '../middleware/auth.middleware.js';
 import { getAdminDashboard } from '../controllers/adminDashboard.controller.js';
 import { validate } from '../middleware/validate.middleware.js';
 import {
-  adminIdParams, adminOrderListQuery, adminOrderUpdateBody, adminUserCreateBody, adminUserListQuery, adminUserUpdateBody,
+  adminIdParams, adminOrderListQuery, adminOrderUpdateBody, adminUserCreateBody, adminUserListQuery, adminUserUpdateBody,adminCartListQuery,
+  adminWishlistListQuery,
 } from '../validation/adminManagement.validator.js';
 import {
-  createUser, deleteUser, getOrder, getUser, listOrders, listUsers, updateOrderStatus, updateUser,
+  createUser, deleteUser, getOrder, getUser, listOrders, listUsers, updateOrderStatus, updateUser, listCarts,listWishlists,getTopWishlistedProducts,
 } from '../controllers/adminManagement.controller.js';
 
 const router = Router();
@@ -23,5 +24,7 @@ router.get('/orders', auth, adminOnly, validate(adminOrderListQuery), handle(lis
 router.get('/orders/:id', auth, adminOnly, id, handle(getOrder));
 
 router.patch('/orders/:id/status', auth, adminOnly, id, validate(adminOrderUpdateBody, 'body'), handle(updateOrderStatus));
-
+router.get('/carts',auth,adminOnly,validate(adminCartListQuery),handle(listCarts));
+router.get('/wishlists',auth,adminOnly,validate(adminWishlistListQuery),handle(listWishlists));
+router.get('/wishlists/top-products',auth,adminOnly,handle(getTopWishlistedProducts));
 export default router;

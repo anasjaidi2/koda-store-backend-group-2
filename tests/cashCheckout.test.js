@@ -8,6 +8,7 @@ import Category from '../models/Category.js';
 import Order from '../models/Order.model.js';
 import Product from '../models/Product.js';
 import User from '../models/User.model.js';
+import { transporter } from '../utils/sendEmail.js';
 
 const checkoutPath = '/api/v1/orders/checkout/cash';
 const cartPath = '/api/v1/cart';
@@ -40,7 +41,12 @@ const fixture = async (name) => {
   return { user, token, product, api, add, checkout };
 };
 
-test('cash checkout honors the last reservation and the cart discount and ignores admin fields', async () => {
+test('cash checkout honors the last reservation and the cart discount and ignores admin fields', async (t) => {
+  let sentCount = 0;
+  t.mock.method(transporter, 'sendMail', async () => {
+    sentCount += 1;
+    return { messageId: 'cash-test' };
+  });
   const { user, token, product, api, add, checkout } = await fixture('discounted');
   await api.post(checkoutPath).send({ shippingAddress }).expect(401);
   await checkout().expect(400);
@@ -54,6 +60,7 @@ test('cash checkout honors the last reservation and the cart discount and ignore
   const { body: { data } } = await checkout({
     shippingAddress, adminNote: 'Customer cannot set this', customerNote: 'Call first',
   }).expect(201);
+  assert.equal(sentCount, 1);
   assert.equal(data.totalPrice, cart.total);
   assert.equal(data.items[0].price, 80);
   assert.equal(data.discounts, 8);
@@ -76,11 +83,17 @@ test('cash checkout honors the last reservation and the cart discount and ignore
   assert.equal(dashboard.revenue.total, 0);
 });
 
-test('concurrent cash requests create one order for a reserved cart', async () => {
+test('concurrent cash requests create one order for a reserved cart', async (t) => {
+  let sentCount = 0;
+  t.mock.method(transporter, 'sendMail', async () => {
+    sentCount += 1;
+    return { messageId: 'cash-concurrent-test' };
+  });
   const { user, product, add, checkout } = await fixture('concurrent');
   await add().expect(200);
   const results = await Promise.all([checkout(), checkout()]);
   assert.deepEqual(results.map((res) => res.status).sort(), [201, 400]);
+  assert.equal(sentCount, 1);
   assert.equal(await Order.countDocuments({ user: user._id }), 1);
   assert.equal((await Product.findById(product._id)).stock, 0);
 });

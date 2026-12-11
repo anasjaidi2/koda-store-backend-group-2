@@ -3,7 +3,8 @@ import User from '../models/User.model.js';
 
 const unauthorized = (res) => res.status(401).json({
   success: false,
-  message: 'Please authenticate.'
+  message: 'Please authenticate.',
+  error: { code: 'UNAUTHORIZED', message: 'Please authenticate' }
 });
 
 export const auth = async (req, res, next) => {
@@ -29,7 +30,8 @@ export const adminOnly = (req, res, next) => {
   if (req.user.role !== 'admin') {
     return res.status(403).json({
       success: false,
-      message: 'Access denied. Admins only.'
+      message: 'Access denied. Admins only.',
+      error: { code: 'FORBIDDEN', message: 'Access denied. Admins only.' }
     });
   }
   return next();

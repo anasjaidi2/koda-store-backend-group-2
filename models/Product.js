@@ -16,9 +16,9 @@ const reviewSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 const productSchema = new mongoose.Schema({
-  name: { type: String, required: true, trim: true, maxlength: 150, set: stripTags },
+  name: { type: String, required: true, trim: true, maxlength: 200, set: stripTags },
   slug: { type: String, unique: true, index: true },   // بيتولّد تلقائي في الـ hook اللي تحت
-  shortDescription: { type: String, required: true, trim: true, maxlength: 300, set: stripTags },
+  shortDescription: { type: String, required: true, trim: true, maxlength: 500, set: stripTags },
   description: { type: String, required: true, trim: true, maxlength: 5000, set: stripTags },
 
   // SKU اختياري (كود المنتج الداخلي). بنحوّله لحروف كبيرة، والقيمة الفاضية بتتحوّل لـ undefined.

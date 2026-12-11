@@ -44,40 +44,46 @@ export const listReviews = handle(async (req, res) => {
 // POST /products/:productId/reviews  (مسجّل دخول)
 export const addReview = handle(async (req, res) => {
   const { rating, comment } = req.valid.body;   // user بييجي من التوكن، مش من الـ body
-  const product = await Product.findOne({ _id: req.valid.params.productId, isActive: true });
-  if (!product) throw httpError(404, 'NOT_FOUND', 'Product not found');
+  const result = await Product.db.transaction(async (session) => {
+    const product = await Product.findOne({ _id: req.valid.params.productId, isActive: true }).session(session);
+    if (!product) throw httpError(404, 'NOT_FOUND', 'Product not found');
 
-  // تقييم واحد لكل مستخدم في المنتج
-  if (product.reviews.some((r) => String(r.user) === String(req.user._id))) {
-    throw httpError(409, 'REVIEW_EXISTS', 'You have already reviewed this product');
-  }
+    // تقييم واحد لكل مستخدم في المنتج
+    if (product.reviews.some((r) => String(r.user) === String(req.user._id))) {
+      throw httpError(409, 'REVIEW_EXISTS', 'You have already reviewed this product');
+    }
 
-  product.reviews.push({ user: req.user._id, rating, comment });
-  // الـ hook في الموديل بيشغّل calcAverageRating() لأن reviews اتغيّرت.
-  // validateModifiedOnly: التقييم ميتوقفش بسبب حقل تاني في المنتج مش بتاعه.
-  await product.save({ validateModifiedOnly: true });
+    product.reviews.push({ user: req.user._id, rating, comment });
+    // الـ hook في الموديل بيشغّل calcAverageRating() لأن reviews اتغيّرت.
+    // validateModifiedOnly: التقييم ميتوقفش بسبب حقل تاني في المنتج مش بتاعه.
+    await product.save({ session, validateModifiedOnly: true });
 
-  const created = product.reviews[product.reviews.length - 1];
-  res.status(201).json({ data: toReview(created, req.user), summary: summaryOf(product) });
+    const created = product.reviews[product.reviews.length - 1];
+    return { data: toReview(created, req.user), summary: summaryOf(product) };
+  });
+  res.status(201).json(result);
 });
 
 // DELETE /products/:productId/reviews/:reviewId  (صاحب التقييم أو admin)
 export const deleteReview = handle(async (req, res) => {
   const { productId, reviewId } = req.valid.params;
-  const product = await Product.findById(productId);
-  if (!product) throw httpError(404, 'NOT_FOUND', 'Product not found');
+  const result = await Product.db.transaction(async (session) => {
+    const product = await Product.findById(productId).session(session);
+    if (!product) throw httpError(404, 'NOT_FOUND', 'Product not found');
 
-  const review = product.reviews.id(reviewId);
-  if (!review) throw httpError(404, 'NOT_FOUND', 'Review not found');
+    const review = product.reviews.id(reviewId);
+    if (!review) throw httpError(404, 'NOT_FOUND', 'Review not found');
 
-  const isOwner = String(review.user) === String(req.user._id);
-  if (!isOwner && req.user.role !== 'admin') {
-    throw httpError(403, 'FORBIDDEN', 'You can only delete your own review');
-  }
+    const isOwner = String(review.user) === String(req.user._id);
+    if (!isOwner && req.user.role !== 'admin') {
+      throw httpError(403, 'FORBIDDEN', 'You can only delete your own review');
+    }
 
-  product.reviews.pull(reviewId);
-  // الـ hook بيعيد الحساب حتى لو ده آخر تقييم (المتوسط والعدد بيرجعوا 0)
-  await product.save({ validateModifiedOnly: true });
+    product.reviews.pull(reviewId);
+    // الـ hook بيعيد الحساب حتى لو ده آخر تقييم (المتوسط والعدد بيرجعوا 0)
+    await product.save({ session, validateModifiedOnly: true });
 
-  res.json({ data: { id: reviewId }, summary: summaryOf(product) });
+    return { data: { id: reviewId }, summary: summaryOf(product) };
+  });
+  res.json(result);
 });

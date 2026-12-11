@@ -11,7 +11,7 @@ process.env.JWT_SECRET ??= 'test-secret';
 
 // داتابيز خاصة بالملف ده (node --test بيشغّل الملفات بالتوازي)
 const uri = new URL(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017');
-uri.pathname = '/koda_reviews_test';
+uri.pathname = `/koda_reviews_test_${process.pid}`;
 
 let admin, aliceToken, bobToken, adminToken, base, p;
 const R = (id) => `/api/v1/products/${id}/reviews`;
@@ -109,6 +109,18 @@ describe('product reviews', () => {
 
     const fresh = await Product.findById(p._id);
     assert.deepEqual([fresh.averageRating, fresh.numReviews], [5, 1]);   // التكرار ما غيّرش حاجة
+  });
+
+  it('keeps one review per user and correct totals under concurrent writes', async () => {
+    const results = await Promise.all([
+      post(R(p._id), aliceToken, { rating: 5 }),
+      post(R(p._id), aliceToken, { rating: 5 }),
+      post(R(p._id), bobToken, { rating: 3 }),
+    ]);
+    assert.deepEqual(results.map(({ status }) => status).sort(), [201, 201, 409]);
+
+    const fresh = await Product.findById(p._id);
+    assert.deepEqual([fresh.reviews.length, fresh.numReviews, fresh.averageRating], [2, 2, 4]);
   });
 
   it('lets the owner or an admin delete, rejects others, and resets to 0 after the last review', async () => {

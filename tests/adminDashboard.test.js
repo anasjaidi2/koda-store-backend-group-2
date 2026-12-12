@@ -16,8 +16,8 @@ before(async () => {
     dbName: `koda_dashboard_${process.pid}`,
   });
   const password = 'ExamplePass1!';
-  const admin = await User.create({ username: 'Admin', email: 'admin@example.com', password, role: 'admin' });
-  const customer = await User.create({ username: 'Buyer', email: 'buyer@example.com', password });
+  const admin = await User.create({ isVerified: true, username: 'Admin', email: 'admin@example.com', password, role: 'admin' });
+  const customer = await User.create({ isVerified: true, username: 'Buyer', email: 'buyer@example.com', password });
   adminToken = await admin.generateToken();
   customerToken = await customer.generateToken();
 });

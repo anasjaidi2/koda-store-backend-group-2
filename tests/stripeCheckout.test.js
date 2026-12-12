@@ -56,7 +56,7 @@ after(async () => {
 });
 
 const fixture = async (name) => {
-  const user = await User.create({ username: name, email: `${name}@example.com`, password: 'Password123!' });
+  const user = await User.create({ isVerified: true, username: name, email: `${name}@example.com`, password: 'Password123!' });
   const token = `Bearer ${await user.generateToken()}`;
   const product = await Product.create({
     name,

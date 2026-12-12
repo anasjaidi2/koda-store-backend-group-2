@@ -5,6 +5,8 @@ import app from '../../app.js';
 import mongoose from 'mongoose';
 import User from '../../models/User.model.js';
 
+process.env.JWT_SECRET ||= 'test-jwt-secret';
+
 test.before(async () => {
   if (mongoose.connection.readyState === 0) {
     await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/kodaStore_test');
@@ -27,7 +29,8 @@ test('POST /api/v1/auth/deleteAccount - Route Test', async () => {
       username: 'Delete Route User',
       email: 'delete_route_test@gmail.com',
       password: 'Password123!',
-      role: 'customer'
+      role: 'customer',
+      isVerified: true
     });
 
     const loginRes = await fetch(`${baseUrl}/login`, {

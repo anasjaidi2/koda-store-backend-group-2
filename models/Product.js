@@ -116,6 +116,12 @@ productSchema.pre('validate', async function () {
   // 1) نعيد حساب التقييم عند الإنشاء أو لما reviews تتغيّر (إضافة / مسح / تعديل)
   if (this.isNew || this.isModified('reviews')) this.calcAverageRating();
 
+    // تقييم واحد لكل مستخدم في المنتج الواحد
+  if (this.isModified('reviews')) {
+    const users = this.reviews.map((r) => String(r.user));
+    if (new Set(users).size !== users.length) this.invalidate('reviews', 'A user can review a product only once');
+  }
+
   // 2) نولّد الـ slug عند الإنشاء أو لما الاسم يتغيّر
   if (!this.slug || this.isModified('name')) {
     this.slug = await makeSlug(this.constructor, this.name, this._id);

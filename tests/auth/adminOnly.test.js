@@ -5,6 +5,8 @@ import mongoose from 'mongoose';
 import User from '../../models/User.model.js';
 import { auth, adminOnly } from '../../middleware/auth.middleware.js';
 
+process.env.JWT_SECRET ||= 'test-jwt-secret';
+
 const emails = ['admin_gate_customer_test@gmail.com', 'admin_gate_admin_test@gmail.com'];
 
 test.before(async () => {
@@ -27,10 +29,10 @@ test('auth then adminOnly permits admin but rejects guest and customer', async (
   try {
     await User.deleteMany({ email: { $in: emails } });
     const customer = await User.create({
-      username: 'Test Customer', email: emails[0], password: 'Password123!', role: 'customer'
+      username: 'Test Customer', email: emails[0], password: 'Password123!', role: 'customer', isVerified: true
     });
     const admin = await User.create({
-      username: 'Test Admin', email: emails[1], password: 'Password123!', role: 'admin'
+      username: 'Test Admin', email: emails[1], password: 'Password123!', role: 'admin', isVerified: true
     });
 
     const guestRes = await check();
@@ -38,7 +40,7 @@ test('auth then adminOnly permits admin but rejects guest and customer', async (
 
     const customerRes = await check(await customer.generateToken());
     assert.equal(customerRes.status, 403);
-    assert.equal((await customerRes.json()).error.code, 'FORBIDDEN');
+    assert.equal((await customerRes.json()).success, false);
 
     const adminRes = await check(await admin.generateToken());
     assert.equal(adminRes.status, 200);

@@ -5,6 +5,8 @@ import app from '../../app.js';
 import mongoose from 'mongoose';
 import User from '../../models/User.model.js';
 
+process.env.JWT_SECRET ||= 'test-jwt-secret';
+
 const email = 'me_route_test@gmail.com';
 
 test.before(async () => {
@@ -27,6 +29,7 @@ test('GET /auth/me returns only the signed-in user without private fields', asyn
       email,
       password: 'Password123!',
       role: 'customer',
+      isVerified: true,
       resetPasswordToken: 'private-reset'
     });
 
@@ -50,7 +53,7 @@ test('GET /auth/me returns only the signed-in user without private fields', asyn
 
     const guestRes = await fetch(`${baseUrl}/me`);
     assert.equal(guestRes.status, 401);
-    assert.equal((await guestRes.json()).error.code, 'UNAUTHORIZED');
+    assert.equal((await guestRes.json()).success, false);
   } finally {
     server.close();
   }

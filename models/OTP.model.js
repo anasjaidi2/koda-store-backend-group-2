@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+import mongoose from 'mongoose';
 
 const otpSchema = new mongoose.Schema({
     email: {
@@ -11,15 +11,30 @@ const otpSchema = new mongoose.Schema({
         type: String,
         required: true
     },
+    purpose: {
+        type: String,
+        required: true,
+        enum: ['register', 'forgot-password', 'verify-email'],
+        default: 'register'
+    },
+    attempts: {
+        type: Number,
+        default: 0,
+        max: 5
+    },
+    userData : {
+      type: Object,
+      default: null
+    },
     expiresAt: {
         type: Date,
         required: true,
-        index: { expires: '0s' }
-    },
-    userData: {
-        type: Object,
-        default: null
+        index: { expires: 0 }
     }
-}, { timestamps: true });
+}, {
+    timestamps: true
+});
 
-module.exports = mongoose.model('OTP', otpSchema);
+otpSchema.index({ email: 1, purpose: 1 }, { unique: true });
+
+export default mongoose.model('OTP', otpSchema);

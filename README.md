@@ -56,3 +56,10 @@ Each member works on their own branch and opens a PR into `test`; stable reviewe
 - [Shared API contract](docs/API_CONTRACT_DRAFT.md)
 - [Lightweight testing](docs/TEST_PLAN.md)
 - [Archived UI-based analysis](docs/reference/README.md)
+
+## API handoff
+
+- Start the backend with `npm ci` and `npm start`, using Node.js 22 and the settings in `.env.example`. Use a MongoDB replica set for checkout and cancellation.
+- Swagger UI is at `/api-docs`. The source is [docs/openapi.json](docs/openapi.json).
+- Import the [Postman collection](docs/Ecommerce-API.postman_collection.json) and set `baseUrl`, `token` and `adminToken` for your test environment.
+- After deployment, verify `GET /api/v1/health` and `GET /api-docs/openapi.json` against the public backend URL. Use only test-mode credentials for payment checks.

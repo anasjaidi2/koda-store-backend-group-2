@@ -1,4 +1,5 @@
 ﻿import express from 'express';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
@@ -32,6 +33,13 @@ if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
 app.get('/api/v1/health', (req, res) => {
   res.status(200).json({ data: { status: 'ok' } });
+});
+
+app.get('/api-docs', (_req, res) => {
+  res.sendFile(fileURLToPath(new URL('./docs/swagger.html', import.meta.url)));
+});
+app.get('/api-docs/openapi.json', (_req, res) => {
+  res.sendFile(fileURLToPath(new URL('./docs/openapi.json', import.meta.url)));
 });
 
 app.use('/api/v1/auth', authRouter);

@@ -25,6 +25,7 @@ test('Customer can view/update profile and manage addresses safely', async () =>
     await User.deleteMany({ email: { $in: [emailA, emailB] } });
 
     await User.create({
+      isVerified: true,
       username: 'User A',
       email: emailA,
       password: 'Password123!',
@@ -32,6 +33,7 @@ test('Customer can view/update profile and manage addresses safely', async () =>
     });
 
     await User.create({
+      isVerified: true,
       username: 'User B',
       email: emailB,
       password: 'Password123!',

@@ -31,7 +31,10 @@ app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
 
-app.get('/health', (req, res) => res.json({ status: 'ok', service: 'koda-store-backend' }));
+app.get('/api/v1/health', (req, res) => {
+  res.status(200).json({ data: { status: 'ok' } });
+});
+
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/users', userRouter);
 app.use('/api/v1/cart', cartRouter);

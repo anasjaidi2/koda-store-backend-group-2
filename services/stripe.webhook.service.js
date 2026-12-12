@@ -1,10 +1,16 @@
 ﻿import Order from '../models/Order.model.js';
+import { sendOrderEmail } from './orderEmail.service.js';
 
-async function findOrderForEventObject(obj) {
+async function findOrderForEventObject(obj, eventType) {
   const orderId = obj?.metadata?.orderId;
   if (orderId) {
     const byId = await Order.findById(orderId);
     if (byId) return byId;
+  }
+
+  if (obj?.object === 'payment_intent' || eventType?.startsWith('payment_intent.')) {
+    if (!obj?.id) return null;
+    return Order.findOne({ stripePaymentIntentId: obj.id });
   }
 
   if (obj?.id) {
@@ -21,23 +27,48 @@ async function findOrderForEventObject(obj) {
 }
 
 async function markOrderPaid(order, paymentIntentId) {
-  if (!order) return null;
+  if (!order) return { order: null, transitioned: false };
 
   if (order.paymentStatus === 'paid') {
-    return order;
+    return { order, transitioned: false };
   }
 
-  order.paymentStatus = 'paid';
-  order.paidAt = order.paidAt || new Date();
-  if (paymentIntentId) {
-    order.stripePaymentIntentId = paymentIntentId;
-  }
-  if (order.status === 'pending') {
-    order.status = 'confirmed';
+  const now = new Date();
+  const changes = {
+    paymentStatus: 'paid',
+    paidAt: order.paidAt || now,
+  };
+  if (paymentIntentId) changes.stripePaymentIntentId = paymentIntentId;
+  const confirmationTransition = order.status === 'pending';
+  if (confirmationTransition) changes.status = 'confirmed';
+
+  const filter = {
+    _id: order._id,
+    paymentStatus: { $ne: 'paid' },
+  };
+  filter.status = confirmationTransition
+    ? 'pending'
+    : { $in: ['confirmed', 'processing', 'shipped', 'delivered', 'returned'] };
+
+  const updatedOrder = await Order.findOneAndUpdate(
+    filter,
+    { $set: changes },
+    { new: true, runValidators: true },
+  );
+
+  if (updatedOrder) {
+    return {
+      order: updatedOrder,
+      transitioned: confirmationTransition,
+    };
   }
 
-  await order.save();
-  return order;
+  const persistedOrder = await Order.findById(order._id);
+
+  return {
+    order: persistedOrder,
+    transitioned: false,
+  };
 }
 
 async function markOrderPaymentFailed(order, paymentIntentId) {
@@ -47,13 +78,20 @@ async function markOrderPaymentFailed(order, paymentIntentId) {
     return order;
   }
 
-  order.paymentStatus = 'failed';
+  const changes = { paymentStatus: 'failed' };
   if (paymentIntentId && !order.stripePaymentIntentId) {
-    order.stripePaymentIntentId = paymentIntentId;
+    changes.stripePaymentIntentId = paymentIntentId;
   }
 
-  await order.save();
-  return order;
+  const updatedOrder = await Order.findOneAndUpdate(
+    { _id: order._id, paymentStatus: { $ne: 'paid' } },
+    { $set: changes },
+    { new: true, runValidators: true },
+  );
+  if (updatedOrder) return updatedOrder;
+
+  const persistedOrder = await Order.findById(order._id);
+  return persistedOrder || order;
 }
 
 export async function handleStripeWebhookEvent(event) {
@@ -62,15 +100,22 @@ export async function handleStripeWebhookEvent(event) {
 
   switch (event.type) {
     case 'checkout.session.completed': {
-      const order = await findOrderForEventObject(obj);
+      const order = await findOrderForEventObject(obj, event.type);
       if (!order) return { handled: false, reason: 'ORDER_NOT_FOUND' };
 
       const paymentIntentId =
         typeof obj.payment_intent === 'string' ? obj.payment_intent : obj.payment_intent?.id;
 
       if (obj.payment_status === 'paid' || obj.payment_status === 'no_payment_required') {
-        await markOrderPaid(order, paymentIntentId);
-        return { handled: true, orderId: String(order._id), paymentStatus: order.paymentStatus };
+        const paymentResult = await markOrderPaid(order, paymentIntentId);
+        if (paymentResult.transitioned) {
+          await sendOrderEmail(order._id, 'confirmed');
+        }
+        return {
+          handled: true,
+          orderId: String(order._id),
+          paymentStatus: paymentResult.order?.paymentStatus || order.paymentStatus,
+        };
       }
 
       if (paymentIntentId && !order.stripePaymentIntentId) {
@@ -82,7 +127,7 @@ export async function handleStripeWebhookEvent(event) {
 
     case 'checkout.session.async_payment_succeeded':
     case 'payment_intent.succeeded': {
-      const order = await findOrderForEventObject(obj);
+      const order = await findOrderForEventObject(obj, event.type);
       if (!order) return { handled: false, reason: 'ORDER_NOT_FOUND' };
 
       const paymentIntentId =
@@ -92,13 +137,20 @@ export async function handleStripeWebhookEvent(event) {
             ? obj.payment_intent
             : obj.payment_intent?.id;
 
-      await markOrderPaid(order, paymentIntentId);
-      return { handled: true, orderId: String(order._id), paymentStatus: order.paymentStatus };
+      const paymentResult = await markOrderPaid(order, paymentIntentId);
+      if (paymentResult.transitioned) {
+        await sendOrderEmail(order._id, 'confirmed');
+      }
+      return {
+        handled: true,
+        orderId: String(order._id),
+        paymentStatus: paymentResult.order?.paymentStatus || order.paymentStatus,
+      };
     }
 
     case 'checkout.session.async_payment_failed':
     case 'payment_intent.payment_failed': {
-      const order = await findOrderForEventObject(obj);
+      const order = await findOrderForEventObject(obj, event.type);
       if (!order) return { handled: false, reason: 'ORDER_NOT_FOUND' };
 
       const paymentIntentId =
@@ -108,8 +160,12 @@ export async function handleStripeWebhookEvent(event) {
             ? obj.payment_intent
             : obj.payment_intent?.id;
 
-      await markOrderPaymentFailed(order, paymentIntentId);
-      return { handled: true, orderId: String(order._id), paymentStatus: order.paymentStatus };
+      const failedOrder = await markOrderPaymentFailed(order, paymentIntentId);
+      return {
+        handled: true,
+        orderId: String(order._id),
+        paymentStatus: failedOrder?.paymentStatus || order.paymentStatus,
+      };
     }
 
     default:

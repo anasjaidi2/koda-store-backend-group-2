@@ -8,6 +8,7 @@ import User from '../models/User.model.js';
 import Category from '../models/Category.js';
 import Product from '../models/Product.js';
 import Order from '../models/Order.model.js';
+import { transporter } from '../utils/sendEmail.js';
 
 const custAEmail = 'cust_orders_a@gmail.com';
 const custBEmail = 'cust_orders_b@gmail.com';
@@ -31,7 +32,12 @@ test.after(async () => {
   }
 });
 
-test('Customer order history, ownership check, snapshot preservation, and single stock restore on cancel', async () => {
+test('Customer order history, ownership check, snapshot preservation, and single stock restore on cancel', async (t) => {
+  let sentCount = 0;
+  t.mock.method(transporter, 'sendMail', async () => {
+    sentCount += 1;
+    return { messageId: 'customer-cancel-test' };
+  });
   const server = http.createServer(app).listen(0);
   const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1`;
 
@@ -179,6 +185,7 @@ test('Customer order history, ownership check, snapshot preservation, and single
       headers: { Authorization: `Bearer ${tokenA}` }
     });
     assert.equal(cancelRes.status, 200);
+    assert.equal(sentCount, 1);
     const cancelledBody = await cancelRes.json();
     assert.equal(cancelledBody.data.order.status, 'cancelled');
     assert.ok(cancelledBody.data.order.cancelledAt);

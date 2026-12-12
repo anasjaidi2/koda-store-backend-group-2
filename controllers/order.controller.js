@@ -1,6 +1,7 @@
 ﻿import { createCashOrderFromCart, createStripeOrderFromCart } from '../services/order.checkout.service.js';
 import { constructStripeEvent } from '../services/stripe.service.js';
 import { handleStripeWebhookEvent } from '../services/stripe.webhook.service.js';
+import { sendOrderEmail } from '../services/orderEmail.service.js';
 
 export async function checkoutCashOrder(req, res, next) {
   try {
@@ -10,6 +11,8 @@ export async function checkoutCashOrder(req, res, next) {
       shippingAddress,
       customerNote,
     });
+
+    await sendOrderEmail(order._id, 'cash_created');
 
     const data = order.toObject();
     delete data.adminNote;

@@ -8,6 +8,7 @@ import Order from '../models/Order.model.js';
 import Cart from '../models/Cart.model.js';
 import Wishlist from '../models/Wishlist.model.js';
 import Product from '../models/Product.js';
+import { transporter } from '../utils/sendEmail.js';
 
 const uri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017';
 const password = 'ExamplePass1!';
@@ -89,7 +90,12 @@ test('admin orders combine filters and preserve snapshots for deleted products',
   await adminApi('get', 'orders?from=2026-12-06&to=2026-12-04').expect(422);
 });
 
-test('order status updates enforce transitions and preserve internal notes', async () => {
+test('order status updates enforce transitions and preserve internal notes', async (t) => {
+  let sentCount = 0;
+  t.mock.method(transporter, 'sendMail', async () => {
+    sentCount += 1;
+    return { messageId: 'status-test' };
+  });
   const order = await Order.findOne({ user: customer._id, status: 'pending' });
   const path = `orders/${order._id}/status`;
   await api().patch(`/api/v1/admin/${path}`)
@@ -99,12 +105,22 @@ test('order status updates enforce transitions and preserve internal notes', asy
     .send({ status: 'confirmed', adminNote: 'Ready for pickup' }).expect(200);
   assert.equal(confirmed.body.data.status, 'confirmed');
   assert.equal(confirmed.body.data.adminNote, 'Ready for pickup');
+  assert.equal(sentCount, 1);
   const notesOnly = await adminApi('patch', path).send({ adminNote: '' }).expect(200);
   assert.equal(notesOnly.body.data.status, 'confirmed');
   assert.equal(notesOnly.body.data.adminNote, '');
+  const sameStatusWithNote = await adminApi('patch', path)
+    .send({ status: 'confirmed', adminNote: 'Still confirmed' }).expect(200);
+  assert.equal(sameStatusWithNote.body.data.status, 'confirmed');
+  assert.equal(sentCount, 1);
 });
 
 test('concurrent admin cancellations restore stock once', async (t) => {
+  let sentCount = 0;
+  t.mock.method(transporter, 'sendMail', async () => {
+    sentCount += 1;
+    return { messageId: 'admin-cancel-test' };
+  });
   const topology = await mongoose.connection.db.admin().command({ hello: 1 });
   if (!topology.setName) return t.skip('Cancellation transactions require a MongoDB replica set');
 
@@ -125,9 +141,11 @@ test('concurrent admin cancellations restore stock once', async (t) => {
   ]);
   assert.ok(requests.every(({ status }) => [200, 409].includes(status)));
   assert.ok(requests.some(({ status }) => status === 200));
+  assert.equal(sentCount, 1);
   assert.equal((await Product.findById(productId)).stock, 6);
   assert.equal((await Order.findById(order._id)).status, 'cancelled');
   await adminApi('patch', path).send({ status: 'cancelled' }).expect(200);
+  assert.equal(sentCount, 1);
   assert.equal((await Product.findById(productId)).stock, 6);
 });
 

@@ -11,6 +11,7 @@ import Order from '../models/Order.model.js';
 import Product from '../models/Product.js';
 import User from '../models/User.model.js';
 import { getStripeClient } from '../services/stripe.service.js';
+import { transporter } from '../utils/sendEmail.js';
 
 const stripeCheckoutPath = '/api/v1/orders/checkout/stripe';
 const webhookPath = '/api/v1/orders/webhook/stripe';
@@ -76,6 +77,11 @@ const fixture = async (name) => {
 };
 
 test('stripe checkout creates a pending order and checkout session, and webhook marks it paid idempotently', async (t) => {
+  let sentCount = 0;
+  t.mock.method(transporter, 'sendMail', async () => {
+    sentCount += 1;
+    return { messageId: 'stripe-test' };
+  });
   const { user, token, api, add, checkout } = await fixture('stripebuyer');
   await api.post(stripeCheckoutPath).send({ shippingAddress }).expect(401);
   await checkout().expect(400);
@@ -150,6 +156,7 @@ test('stripe checkout creates a pending order and checkout session, and webhook 
   assert.equal(paidOrder.paymentStatus, 'paid');
   assert.equal(paidOrder.status, 'confirmed');
   assert.equal(paidOrder.stripePaymentIntentId, 'pi_test_123');
+  assert.equal(sentCount, 1);
 
   // Idempotent replay of the same webhook event
   await request(app)
@@ -158,6 +165,7 @@ test('stripe checkout creates a pending order and checkout session, and webhook 
     .set('stripe-signature', validSig)
     .send(eventPayload)
     .expect(200);
+  assert.equal(sentCount, 1);
 });
 
 

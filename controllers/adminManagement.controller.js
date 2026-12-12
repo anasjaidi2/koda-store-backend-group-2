@@ -5,6 +5,7 @@ import { httpError } from '../utils/httpError.js';
 import Cart from '../models/Cart.model.js';
 import Wishlist from '../models/Wishlist.model.js';
 import Product from '../models/Product.js';
+import { sendOrderEmail } from '../services/orderEmail.service.js';
 
 const userFields = 'username email phone avatar role isVerified addresses createdAt updatedAt';
 const customerFields = 'username email phone';
@@ -135,12 +136,14 @@ export const updateOrderStatus = async (req, res) => {
   }
 
   const changes = {};
+  let statusChanged = false;
   if (adminNote !== undefined) changes.adminNote = adminNote;
   if (status && status !== current.status) {
     if (nextStatus[current.status] !== status) {
       throw httpError(409, 'INVALID_STATUS_TRANSITION', 'Order cannot move to the requested status');
     }
     changes.status = status;
+    statusChanged = true;
     if (status === 'delivered') changes.deliveredAt = new Date();
   }
 
@@ -152,6 +155,9 @@ export const updateOrderStatus = async (req, res) => {
     { new: true, runValidators: true, projection: 'status adminNote' },
   );
   if (!order) throw httpError(409, 'ORDER_CHANGED', 'Order changed. Reload it before retrying');
+  if (statusChanged && ['confirmed', 'shipped', 'delivered', 'returned'].includes(status)) {
+    await sendOrderEmail(order._id, status);
+  }
   return res.json({ data: order });
 };
 

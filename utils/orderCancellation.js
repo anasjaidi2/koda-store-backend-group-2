@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Order from '../models/Order.model.js';
 import Product from '../models/Product.js';
 import { httpError } from './httpError.js';
+import { sendOrderEmail } from '../services/orderEmail.service.js';
 
 export const cancellableOrderStatuses = ['pending', 'confirmed'];
 
@@ -9,8 +10,9 @@ export const cancelOrderAndRestoreStock = async (id, { userId, adminNote } = {})
   const filter = { _id: id };
   if (userId) filter.user = userId;
   const session = await mongoose.startSession();
+  let cancelledOrder;
   try {
-    return await session.withTransaction(async () => {
+    cancelledOrder = await session.withTransaction(async () => {
       const now = new Date();
       const changes = { status: 'cancelled', cancelledAt: now, stockRestoredAt: now };
       if (adminNote !== undefined) changes.adminNote = adminNote;
@@ -34,4 +36,7 @@ export const cancelOrderAndRestoreStock = async (id, { userId, adminNote } = {})
   } finally {
     await session.endSession();
   }
+
+  await sendOrderEmail(cancelledOrder._id, 'cancelled');
+  return cancelledOrder;
 };

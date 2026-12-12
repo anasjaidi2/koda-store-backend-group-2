@@ -6,6 +6,8 @@ import app from '../../app.js';
 import mongoose from 'mongoose';
 import User from '../../models/User.model.js';
 
+process.env.JWT_SECRET ||= 'test-jwt-secret';
+
 const email = 'logout_route_test@gmail.com';
 
 test.before(async () => {
@@ -37,7 +39,11 @@ test('logout revokes JWT and invalid/expired credentials return 401', async () =
   try {
     await User.deleteMany({ email });
     const user = await User.create({
-      username: 'Logout Test User', email, password: 'Password123!', role: 'customer'
+      username: 'Logout Test User',
+      email,
+      password: 'Password123!',
+      role: 'customer',
+      isVerified: true
     });
 
     const token = await login();

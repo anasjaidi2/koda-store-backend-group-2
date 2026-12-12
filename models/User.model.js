@@ -62,7 +62,7 @@ const userSchema = new mongoose.Schema({
 
 //Pre-save hook
 userSchema.pre('save', async function (next) {
-    if (!this.isModified('password')) {
+    if (!this.isModified('password') || this.$locals.passwordAlreadyHashed) {
         return next();
     }
     const salt = await bcrypt.genSalt(10);

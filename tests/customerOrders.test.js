@@ -43,6 +43,7 @@ test('Customer order history, ownership check, snapshot preservation, and single
 
   try {
     const userA = await User.create({
+      isVerified: true,
       username: 'Customer A',
       email: custAEmail,
       password: 'Password123!',
@@ -50,6 +51,7 @@ test('Customer order history, ownership check, snapshot preservation, and single
     });
 
     const userB = await User.create({
+      isVerified: true,
       username: 'Customer B',
       email: custBEmail,
       password: 'Password123!',

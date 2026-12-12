@@ -27,7 +27,7 @@ after(async () => {
 });
 
 const fixture = async (name) => {
-  const user = await User.create({ username: name, email: `${name}@example.com`, password: 'Password123!' });
+  const user = await User.create({ isVerified: true, username: name, email: `${name}@example.com`, password: 'Password123!' });
   const token = `Bearer ${await user.generateToken()}`;
   const product = await Product.create({
     name, shortDescription: 'Sample', description: 'Sample product', price: 100, discountPrice: 80,
@@ -73,6 +73,7 @@ test('cash checkout honors the last reservation and the cart discount and ignore
   assert.equal(storedCart.coupon.code, undefined);
 
   const admin = await User.create({
+    isVerified: true,
     username: 'Dashboard Admin', email: 'dashboard@example.com', password: 'Password123!', role: 'admin',
   });
   const dashboardToken = await admin.generateToken();

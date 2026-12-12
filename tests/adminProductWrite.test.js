@@ -50,6 +50,7 @@ test('Admin can create, update, and delete products while non-admins are forbidd
     await User.deleteMany({ email: { $in: [adminEmail, customerEmail] } });
 
     await User.create({
+      isVerified: true,
       username: 'Admin Test',
       email: adminEmail,
       password: 'Password123!',
@@ -57,6 +58,7 @@ test('Admin can create, update, and delete products while non-admins are forbidd
     });
 
     await User.create({
+      isVerified: true,
       username: 'Customer Test',
       email: customerEmail,
       password: 'Password123!',

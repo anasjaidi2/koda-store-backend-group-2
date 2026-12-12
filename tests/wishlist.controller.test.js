@@ -65,6 +65,7 @@ test.after(async () => {
 // Test 1: Get an empty wishlist
 test('GET /api/v1/wishlists/my returns empty products when wishlist does not exist', async () => {
     const user = await User.create({
+        isVerified: true,
         username: 'Wishlist Test',
         email: 'wishlist_controller_test@gmail.com',
         password: 'Password123!'
@@ -101,6 +102,7 @@ test('GET /api/v1/wishlists/my returns empty products when wishlist does not exi
 // Test 2: Get a wishlist containing saved products
 test('GET /api/v1/wishlists/my returns saved products', async () => {
     const user = await User.create({
+        isVerified: true,
         username: 'Wishlist Products Test',
         email: 'wishlist_products_test@gmail.com',
         password: 'Password123!'
@@ -158,6 +160,7 @@ test('GET /api/v1/wishlists/my returns saved products', async () => {
 // Test 3: Add a product to wishlist and prevent duplicates
 test('POST /api/v1/wishlists/add/:productId adds product without duplicates', async () => {
     const user = await User.create({
+        isVerified: true,
         username: 'Wishlist Add Test',
         email: 'wishlist_add_test@gmail.com',
         password: 'Password123!'
@@ -230,6 +233,7 @@ test('POST /api/v1/wishlists/add/:productId adds product without duplicates', as
 // Test 4: Remove a product from wishlist
 test('DELETE /api/v1/wishlists/remove/:productId removes the selected product', async () => {
     const user = await User.create({
+        isVerified: true,
         username: 'Wishlist Remove Test',
         email: 'wishlist_remove_test@gmail.com',
         password: 'Password123!'
@@ -303,6 +307,7 @@ test('DELETE /api/v1/wishlists/remove/:productId removes the selected product', 
 // Test 5: Clear all products from wishlist
 test('DELETE /api/v1/wishlists/clear removes all products', async () => {
     const user = await User.create({
+        isVerified: true,
         username: 'Wishlist Clear Test',
         email: 'wishlist_clear_test@gmail.com',
         password: 'Password123!'
@@ -373,12 +378,14 @@ test('GET /api/v1/wishlists/my rejects unauthenticated users', async () => {
 
 test('GET /api/v1/wishlists/my returns only the logged-in user wishlist', async () => {
     const user1 = await User.create({
+        isVerified: true,
         username: 'Wishlist Owner 1',
         email: 'wishlist_owner1_test@gmail.com',
         password: 'Password123!'
     });
 
     const user2 = await User.create({
+        isVerified: true,
         username: 'Wishlist Owner 2',
         email: 'wishlist_owner2_test@gmail.com',
         password: 'Password123!'

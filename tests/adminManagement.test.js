@@ -21,8 +21,8 @@ before(async () => {
   process.env.JWT_SECRET ||= 'admin-management-test-secret';
   await mongoose.connect(uri, { dbName: `koda_admin_management_${process.pid}`, serverSelectionTimeoutMS: 5000 });
   await User.init();
-  admin = await User.create({ username: 'Admin', email: 'admin@example.com', password, role: 'admin' });
-  customer = await User.create({ username: 'Customer', email: 'customer@example.com', password });
+  admin = await User.create({ isVerified: true, username: 'Admin', email: 'admin@example.com', password, role: 'admin' });
+  customer = await User.create({ isVerified: true, username: 'Customer', email: 'customer@example.com', password });
   adminToken = await admin.generateToken();
   customerToken = await customer.generateToken();
 });
@@ -213,6 +213,7 @@ test('admin lists active carts with populated user and product details', async (
 
 test('admin lists wishlists with pagination and populated details', async (t) => {
   const secondCustomer = await User.create({
+    isVerified: true,
     username: 'Second Customer',
     email: 'second-customer@example.com',
     password,
@@ -264,6 +265,7 @@ test('admin lists wishlists with pagination and populated details', async (t) =>
 
 test('admin gets the top 10 most wishlisted products', async () => {
   const secondCustomer = await User.create({
+    isVerified: true,
     username: 'Top Wishlist Customer',
     email: 'top-wishlist@example.com',
     password,
